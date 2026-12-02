@@ -1308,3 +1308,9 @@ html[data-alto-contraste="true"] .accessibility-toggle[aria-pressed="true"] { co
   height: 40px;
   margin-top: -12px;
 }
+
+/* Tela de fallback do ErrorBoundary (main.jsx) — fora da casca do app
+   (AppShell), então fica deliberadamente simples e autocontida. */
+.app-crash { min-height: 100vh; display: grid; align-content: center; justify-items: center; gap: var(--spacing-scale-2x); text-align: center; padding: var(--spacing-scale-5x); max-width: 480px; margin-inline: auto; }
+.app-crash h1 { font-size: var(--font-size-scale-up-03); }
+.app-crash p { color: var(--text-muted); line-height: var(--font-line-height-high); }

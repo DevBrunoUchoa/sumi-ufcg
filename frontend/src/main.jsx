@@ -140,6 +140,44 @@ function describeTargetChanges(plan, item, nextTargets) {
   return `Metas revisadas — ${changes.join('; ')}.`;
 }
 
+// Mesma lógica de descreveTargetChanges, pra "editar etapa" também deixar
+// rastro de o que mudou em vez de um "editada" genérico.
+function describeStageChanges(before, after) {
+  const fields = [['title', 'nome'], ['deadline', 'prazo'], ['partners', 'parceiros']];
+  const changes = fields.filter(([key]) => String(before[key] ?? '') !== String(after[key] ?? '')).map(([key, label]) => {
+    const format = (value) => key === 'deadline' ? formatDate(value) : (value || '—');
+    return `${label}: ${format(before[key])} → ${format(after[key])}`;
+  });
+  return changes.length ? `Etapa “${before.title}” editada — ${changes.join('; ')}.` : `Etapa “${before.title}” revisada sem alteração de valores.`;
+}
+
+// Sem isto, qualquer erro não tratado em qualquer parte da árvore (um campo
+// inesperado vindo da API, uma referência nula) derrubava a aplicação
+// inteira pra uma tela em branco, sem nenhum aviso — relatado como "tela em
+// branco ao adicionar uma ação", mas o mesmo acontecia com qualquer erro em
+// qualquer tela. Classe (não hook) porque é a única forma de
+// getDerivedStateFromError/componentDidCatch no React atual.
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error('Erro não tratado na interface do SUMI:', error, info.componentStack);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <div className="app-crash" role="alert">
+      <h1>Algo deu errado nesta tela</h1>
+      <p>Encontramos um erro inesperado. Tente recarregar a página — se o problema continuar, avise a equipe de suporte descrevendo o que você estava fazendo.</p>
+      <Button variant="primary" onClick={() => window.location.reload()}>Recarregar página</Button>
+    </div>;
+  }
+}
+
 function AppGate() {
   const auth = useSession();
   return <App auth={auth} />;
@@ -322,7 +360,7 @@ function App({ auth }) {
     {modal?.type === 'structure' && <StructureForm plan={plan} onClose={close} onSave={(structure) => { update((draft) => { const current = draft.plans.find((candidate) => candidate.id === plan.id); current.axes = structure.axes; current.objectives = structure.objectives; }, 'Estrutura atualizada.'); close(); }} />}
     {modal?.type === 'item' && plan && <ItemForm plan={plan} item={modal.item} initialAxisId={modal.axisId} initialObjectiveId={modal.objectiveId} actor={actor} onClose={close} onSave={(item) => saveItem(item, plan.id)} />}
     {modal?.type === 'action' && plan && <ActionForm plan={plan} item={modal.item} onClose={close} onSave={(action) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: [...item.actions, action], history: [...item.history, historyEntry(`Ação adicionada: ${action.title}.`, actor)] }), 'Ação adicionada.'); close(); }} />}
-    {modal?.type === 'stage' && plan && <StageForm plan={plan} onClose={close} onSave={(stage) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, tasks: [...action.tasks, { id: uid(), ...stage, status: 'not_started', justification: '' }] } : action), history: [...item.history, historyEntry(`Etapa adicionada: ${stage.title}.`, actor)] }), 'Etapa adicionada.'); close(); }} />}
+    {modal?.type === 'stage' && plan && <StageForm plan={plan} stage={modal.stage} onClose={close} onSave={(values) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, tasks: modal.stage ? action.tasks.map((task) => task.id === modal.stage.id ? { ...task, ...values } : task) : [...action.tasks, { id: uid(), ...values, status: 'not_started', justification: '' }] } : action), history: [...item.history, historyEntry(modal.stage ? describeStageChanges(modal.stage, values) : `Etapa adicionada: ${values.title}.`, actor)] }), modal.stage ? 'Etapa atualizada.' : 'Etapa adicionada.'); close(); }} />}
     {modal?.type === 'risk' && plan && <RiskForm plan={plan} item={modal.item} action={modal.action} stage={modal.stage} risk={modal.risk} onClose={close} onSave={(nextRisk) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, risks: modal.risk ? item.risks.map((current) => current.id === nextRisk.id ? nextRisk : current) : [...(item.risks || []), nextRisk], history: [...item.history, historyEntry(`${modal.risk ? 'Risco atualizado' : 'Risco adicionado'}: ${nextRisk.title}.`, actor)] }), modal.risk ? 'Risco atualizado.' : 'Risco adicionado.'); close(); }} />}
     {modal?.type === 'measurement' && plan && <MeasurementForm plan={plan} item={modal.item} year={modal.period} onClose={close} onSave={(entry) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: 'draft', measurements: [...item.measurements, entry], history: [...item.history, historyEntry(`Resultado registrado para ${periodLabel(plan, item, entry.year)}: ${formatMetricValue(item, entry.value)}${item.metric.unit ? ` ${item.metric.unit}` : ''}. ${entry.note}`, actor)] }), 'Resultado registrado.'); close(); navigate(itemUrl(plan, modal.item.id, 'indicadores', entry.year)); }} />}
     {modal?.type === 'targets' && plan && <TargetsForm plan={plan} item={modal.item} onClose={close} onSave={(targets) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: 'draft', metric: { ...item.metric, targets }, history: [...item.history, historyEntry(describeTargetChanges(plan, item, targets), actor)] }), 'Metas salvas.'); close(); }} />}
@@ -618,7 +656,7 @@ function ActionRiskDetail({ plan, item, action, stage, actor, can, onModal, chan
   </ItemHeader>;
 }
 
-function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, canViewRisk, riskCount, onChange, onViewRisks, itemId }) {
+function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, canViewRisk, riskCount, onChange, onEdit, onViewRisks, itemId }) {
   const [justifying, setJustifying] = useState(false);
   const [justification, setJustification] = useState(task.justification || '');
   const [justificationModalOpen, setJustificationModalOpen] = useState(false);
@@ -688,6 +726,7 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
       <Attachments itemId={itemId} etapaId={task.id} canManage={canAttach} buttonVariant="tertiary" />
     </div>
     {task.justification && <Button variant="tertiary" icon="eye" className="justification-trigger" onClick={openJustification}>Ver justificativa</Button>}
+    {canUpdate && <Button variant="tertiary" icon="edit" className="edit-stage-button" onClick={onEdit}>Editar etapa</Button>}
     {canManageAction && riskCount === 0 && <Button variant="tertiary" icon="close" className="remove-stage-button" onClick={() => setConfirmingRemoval(true)}>Remover etapa</Button>}
     <div className="stage-footer">
       {canManageAction && riskCount > 0 && <p className="hint">Reatribua os {riskCount} risco{riskCount === 1 ? '' : 's'} desta etapa antes de removê-la.</p>}
@@ -725,9 +764,11 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
   return <>
     <div className="execution-summary" style={{ '--axis-color': axisFor(plan, item)?.color || '#2f78a5' }}>
       <span>Execução das etapas</span>
-      <strong>{progress.total ? `${progress.percent}%` : '—'}</strong>
-      <span className="execution-count">{progress.done} de {progress.total} etapas ativas concluídas</span>
-      <div className="execution-bar" role="progressbar" aria-label="Execução das etapas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-valuetext={`${progress.done} de ${progress.total} etapas ativas concluídas`}><span style={{ width: `${progress.percent}%` }} /></div>
+      {progress.total ? <>
+        <strong>{progress.percent}%</strong>
+        <span className="execution-count">{progress.done} de {progress.total} etapas ativas concluídas</span>
+        <div className="execution-bar" role="progressbar" aria-label="Execução das etapas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-valuetext={`${progress.done} de ${progress.total} etapas ativas concluídas`}><span style={{ width: `${progress.percent}%` }} /></div>
+      </> : <span className="execution-count">Sem etapas cadastradas ainda{selectedAction ? ' nesta ação' : ' nesta iniciativa'}.</span>}
     </div>
     {!selectedAction && <div className="section-heading actions-heading">
       <h3>Ações estratégicas <span>{item.actions.length}</span></h3>
@@ -748,7 +789,7 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
             <Icon name="chevron" size={14} className={!closed ? 'rotated' : ''} />
           </div>}
           {(selectedAction || !closed) && <div className="action-body">
-            {action.tasks.map((task) => <StageRow key={task.id} task={task} action={action} actor={actor} canUpdate={canUpdateStage} canAttach={canAttachStage} canManageAction={canManageAction} canViewRisk={canViewRisk} riskCount={(item.risks || []).filter((risk) => risk.actionId === action.id && risk.stage === task.title).length} onViewRisks={() => navigate(itemUrl(plan, item.id, 'riscos', undefined, action.id, task.id))} onChange={onChange} itemId={item.id} />)}
+            {action.tasks.map((task) => <StageRow key={task.id} task={task} action={action} actor={actor} canUpdate={canUpdateStage} canAttach={canAttachStage} canManageAction={canManageAction} canViewRisk={canViewRisk} riskCount={(item.risks || []).filter((risk) => risk.actionId === action.id && risk.stage === task.title).length} onViewRisks={() => navigate(itemUrl(plan, item.id, 'riscos', undefined, action.id, task.id))} onChange={onChange} onEdit={() => onModal({ type: 'stage', item, action, stage: task })} itemId={item.id} />)}
             {!action.tasks.length && <p className="hint px-5 pt-3">Esta ação ainda não possui etapas.</p>}
           </div>}
         </article>;
@@ -1064,4 +1105,4 @@ function History({ item, canComment, onComment }) {
   return <><div className="section-heading"><div><h3>Histórico do acompanhamento</h3><p className="hint">Atualizações, resultados, validações e observações.</p></div><Badge>{item.history.length} registros</Badge></div>{canComment && <form className="comment-form" onSubmit={submit}><Field label="Adicionar observação"><textarea rows="2" required maxLength={400} placeholder="Registre um contexto ou encaminhamento…" value={comment} onChange={(event) => setComment(event.target.value)} /></Field>{error && <p role="alert" className="form-error">{error}</p>}<Button type="submit">Salvar observação</Button></form>}<div className="timeline">{[...item.history].reverse().map((entry) => <article key={entry.id}><span className="timeline-dot" /><div className="timeline-meta"><strong>{entry.actor}</strong><time>{formatDate(entry.at)}</time></div><p>{entry.text}</p></article>)}</div></>;
 }
 
-createRoot(document.getElementById('root')).render(<LanguageProvider><SessionProvider><AppGate /></SessionProvider></LanguageProvider>);
+createRoot(document.getElementById('root')).render(<ErrorBoundary><LanguageProvider><SessionProvider><AppGate /></SessionProvider></LanguageProvider></ErrorBoundary>);

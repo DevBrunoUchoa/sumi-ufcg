@@ -301,8 +301,8 @@ export function ActionForm({ plan, item, onClose, onSave }) {
   return <Modal title="Adicionar ação" subtitle={`${plan.template.labels.item} ${item.code}`} onClose={onClose}><form onSubmit={submit}><div className="form-body"><Field label="Código da ação" help={`O código da ${plan.template.labels.item.toLowerCase()} já está preenchido; informe apenas o último número.`}><div className="code-input"><span>{item.code}.</span><Input name="codeSuffix" required inputMode="numeric" pattern="[0-9]+" maxLength={6} aria-label="Último número do código" /></div></Field><Field label="Nome da ação"><Input name="title" required maxLength={180} data-initial-focus="true" /></Field><Field label="Unidade responsável"><Input name="owner" required defaultValue={item.owner} maxLength={80} /></Field><Field label="Prazo"><Input name="deadline" type="date" min={`${plan.start}-01-01`} max={`${plan.end}-12-31`} required /></Field></div><FormEnd onClose={onClose} submit="Adicionar ação" error={error} /></form></Modal>;
 }
 
-export function StageForm({ plan, onClose, onSave }) {
-  const [deadline, setDeadline] = useState('');
+export function StageForm({ plan, stage, onClose, onSave }) {
+  const [deadline, setDeadline] = useState(stage?.deadline || '');
   const [error, setError] = useState('');
 
   function submit(event) {
@@ -313,14 +313,14 @@ export function StageForm({ plan, onClose, onSave }) {
     onSave({ title: values.title.trim(), partners: values.partners.trim(), deadline: values.deadline });
   }
 
-  return <Modal title="Adicionar etapa" onClose={onClose}>
+  return <Modal title={stage ? 'Editar etapa' : 'Adicionar etapa'} onClose={onClose}>
     <form onSubmit={submit}>
       <div className="form-body">
-        <Field label="Nome da etapa"><Input name="title" required maxLength={180} data-initial-focus="true" placeholder="Descreva a etapa…" /></Field>
-        <Field label="Parceiros"><Input name="partners" maxLength={150} placeholder="Parceiros (opcional)" /></Field>
+        <Field label="Nome da etapa"><Input name="title" required maxLength={180} data-initial-focus="true" defaultValue={stage?.title || ''} placeholder="Descreva a etapa…" /></Field>
+        <Field label="Parceiros"><Input name="partners" maxLength={150} defaultValue={stage?.partners || ''} placeholder="Parceiros (opcional)" /></Field>
         <Field label="Prazo"><DatePicker name="deadline" min={`${plan.start}-01-01`} max={`${plan.end}-12-31`} required placeholder="Selecione o prazo" aria-label="Prazo da etapa" value={deadline} onChange={setDeadline} /></Field>
       </div>
-      <FormEnd onClose={onClose} submit="Adicionar" error={error} />
+      <FormEnd onClose={onClose} submit={stage ? 'Salvar alterações' : 'Adicionar'} error={error} />
     </form>
   </Modal>;
 }

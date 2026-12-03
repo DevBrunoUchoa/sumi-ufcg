@@ -559,6 +559,9 @@ function PlanExplorer({ plan, actor, can, route, onModal, changeItem, onImportPl
 
   function ItemHeader({ plan, item, actor, can, onModal, changeItem, hideDetails = false, scoped = false, children }) {
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelJustification, setCancelJustification] = useState('');
+  const [cancelError, setCancelError] = useState('');
   const axis = axisFor(plan, item);
   const objective = objectiveFor(plan, item);
   const resource = resourceFor(plan, item);
@@ -566,12 +569,37 @@ function PlanExplorer({ plan, actor, can, route, onModal, changeItem, onImportPl
   const presentExtra = (field, value) => field.type === 'date' ? formatDate(value) : field.type === 'number' ? formatNumber(value) : value;
   const extraFields = plan.template.fields.filter((field) => item.extras?.[field.id] !== '' && item.extras?.[field.id] != null);
   const submit = () => { changeItem(plan.id, item.id, (current) => ({ ...current, reviewStatus: 'submitted', reviewNote: '', history: [...current.history, historyEntry('Informações enviadas para validação.', actor)] }), 'Enviado para validação.'); setConfirmingSubmit(false); };
-  return <>{!hideDetails && <div className="item-heading" style={{ '--axis-color': axis?.color || '#2f78a5' }}><div className="section-heading"><div className="flex items-center gap-3"><span className="item-code">{plan.template.labels.item} {item.code}</span><Badge tone={statusTone(executionStatus(item))}>{executionStatus(item)}</Badge></div>{can(PERMISSIONS.EDIT_ITEM, resource) && <Button icon="edit" variant="tertiary" onClick={() => onModal({ type: 'item', item })}>Editar informações</Button>}</div>{!scoped && <h2>{item.title}</h2>}<p>{item.description}</p><div className="item-meta"><span><Icon name="layers" size={15} /><strong>{objective?.code} · {objective?.title}</strong></span><span><Icon name="user" size={15} /><strong>{item.owner}</strong></span>{item.partners && <span>Parceiros: {item.partners}</span>}</div>{extraFields.length > 0 && <div className="extra-values">{extraFields.map((field) => <span key={field.id}><b>{field.label}:</b> {presentExtra(field, item.extras[field.id])}</span>)}</div>}</div>}
+  // "Cancelada" não é um campo próprio da iniciativa — é calculado (ver
+  // executionStatus em domain.js) a partir de TODAS as etapas de TODAS as
+  // ações estarem canceladas. Cancelar uma por uma era o único jeito de
+  // chegar nesse status; este atalho cancela todas de uma vez, com uma
+  // única justificativa, sem mudar o cálculo em si.
+  const activeStages = item.actions.flatMap((action) => action.tasks).filter((task) => task.status !== 'cancelled').length;
+  const cancelInitiative = () => {
+    const note = cancelJustification.trim();
+    if (!note) return setCancelError('Informe uma justificativa.');
+    changeItem(plan.id, item.id, (current) => ({
+      ...current,
+      reviewStatus: ['submitted', 'validated'].includes(current.reviewStatus) ? 'draft' : current.reviewStatus,
+      actions: current.actions.map((action) => ({ ...action, tasks: action.tasks.map((task) => task.status === 'cancelled' ? task : { ...task, status: 'cancelled', justification: note }) })),
+      history: [...current.history, historyEntry(`Iniciativa cancelada — ${activeStages} etapa${activeStages === 1 ? '' : 's'} marcada${activeStages === 1 ? '' : 's'} como cancelada${activeStages === 1 ? '' : 's'}. Justificativa: ${note}`, actor)],
+    }), 'Iniciativa cancelada.');
+    setConfirmingCancel(false); setCancelJustification(''); setCancelError('');
+  };
+  return <>{!hideDetails && <div className="item-heading" style={{ '--axis-color': axis?.color || '#2f78a5' }}><div className="section-heading"><div className="flex items-center gap-3"><span className="item-code">{plan.template.labels.item} {item.code}</span><Badge tone={statusTone(executionStatus(item))}>{executionStatus(item)}</Badge></div><div className="flex items-center gap-3">{can(PERMISSIONS.EDIT_ITEM, resource) && <Button icon="edit" variant="tertiary" onClick={() => onModal({ type: 'item', item })}>Editar informações</Button>}{can(PERMISSIONS.EDIT_ITEM, resource) && activeStages > 0 && <Button icon="close" variant="tertiary" onClick={() => setConfirmingCancel(true)}>Cancelar iniciativa</Button>}</div></div>{!scoped && <h2>{item.title}</h2>}<p>{item.description}</p><div className="item-meta"><span><Icon name="layers" size={15} /><strong>{objective?.code} · {objective?.title}</strong></span><span><Icon name="user" size={15} /><strong>{item.owner}</strong></span>{item.partners && <span>Parceiros: {item.partners}</span>}</div>{extraFields.length > 0 && <div className="extra-values">{extraFields.map((field) => <span key={field.id}><b>{field.label}:</b> {presentExtra(field, item.extras[field.id])}</span>)}</div>}</div>}
     {canSeeWorkflow && <div className={`workflow-banner ${item.reviewStatus}`}><div><span>Validação</span><strong>{reviewStatusLabel(item.reviewStatus)}</strong>{item.reviewNote && <p>{item.reviewNote}</p>}</div><div>{can(PERMISSIONS.SUBMIT_ITEM, resource) && ['draft', 'changes_requested'].includes(item.reviewStatus) && <Button variant="primary" onClick={() => setConfirmingSubmit(true)}>Enviar para validação</Button>}{can(PERMISSIONS.REVIEW_ITEM, resource) && item.reviewStatus === 'submitted' && <><Button onClick={() => onModal({ type: 'review', item, decision: 'changes_requested' })}>Solicitar correção</Button><Button variant="primary" onClick={() => onModal({ type: 'review', item, decision: 'validated' })}>Validar</Button></>}</div></div>}
     {item.linkedPlan && <a className="linked-plan" href={`#${planUrl(item.linkedPlan)}`}><Icon name="link" size={16} /><span>Relacionado ao Plano Diretor de Logística Sustentável</span><Icon name="arrow" size={14} /></a>}{children}
     {confirmingSubmit && <Modal title="Enviar para validação?" subtitle={item.title} onClose={() => setConfirmingSubmit(false)}>
       <div className="form-body"><p>O item fica com a situação "Aguardando validação" e deixa de poder ser editado até ser validado ou ter correção solicitada.</p></div>
       <div className="form-end"><Button onClick={() => setConfirmingSubmit(false)}>Cancelar</Button><Button variant="primary" onClick={submit}>Enviar para validação</Button></div>
+    </Modal>}
+    {confirmingCancel && <Modal title="Cancelar iniciativa?" subtitle={item.title} onClose={() => setConfirmingCancel(false)}>
+      <div className="form-body">
+        <p>Isso marca como canceladas as {activeStages} etapa{activeStages === 1 ? '' : 's'} ativa{activeStages === 1 ? '' : 's'} desta iniciativa (em todas as ações), usando a mesma justificativa. Essa ação não pode ser desfeita de uma vez — cada etapa precisaria ser reaberta individualmente depois.</p>
+        <Field label="Justificativa do cancelamento"><textarea rows="3" maxLength={400} value={cancelJustification} onChange={(event) => setCancelJustification(event.target.value)} placeholder="Explique por que esta iniciativa está sendo cancelada." /></Field>
+        {cancelError && <p role="alert" className="form-error">{cancelError}</p>}
+      </div>
+      <div className="form-end"><Button onClick={() => setConfirmingCancel(false)}>Voltar</Button><Button variant="primary" className="danger-primary" onClick={cancelInitiative}>Cancelar iniciativa</Button></div>
     </Modal>}
   </>;
 }

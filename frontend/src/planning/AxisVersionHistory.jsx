@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Badge, Icon } from '../ui.jsx';
-import { listarVersoesEixo, obterUrlVersaoEixo } from '../eixo-versoes-client.js';
+import { baixarArquivoVersaoEixo, listarVersoesEixo } from '../eixo-versoes-client.js';
 
 const formatDate = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const formatBytes = (bytes) => bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -23,14 +23,13 @@ export function AxisVersionHistory({ axisId }) {
     return () => { active = false; };
   }, [axisId]);
 
+  const [erroDownload, setErroDownload] = useState('');
   async function abrir(versao) {
+    setErroDownload('');
     try {
-      const { url } = await obterUrlVersaoEixo(versao.id);
-      window.open(url, '_blank', 'noopener');
+      await baixarArquivoVersaoEixo(versao);
     } catch {
-      // Falha silenciosa é aceitável aqui — é um link de conveniência num
-      // painel de consulta, não um fluxo crítico; o retrato numérico da
-      // versão continua visível mesmo se o download falhar.
+      setErroDownload('Não foi possível baixar a planilha desta versão. Tente novamente.');
     }
   }
 
@@ -48,6 +47,7 @@ export function AxisVersionHistory({ axisId }) {
   return <details className="axis-version-history">
     <summary>Histórico de versões do eixo <span className="picker-count">({state.versoes.length})</span></summary>
     <p className="hint">Cada importação de planilha fica registrada por período, com o arquivo original e um retrato de cobertura de execução e de riscos naquele momento.</p>
+    {erroDownload && <p role="alert" className="form-error">{erroDownload}</p>}
     {periodos.map((periodo) => <div className="axis-version-period" key={periodo}>
       <h4>Período {periodo}</h4>
       <ul className="axis-version-list">{porPeriodo.get(periodo).map((versao) => <li key={versao.id}>

@@ -735,12 +735,16 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
     setJustificationModalOpen(false);
     setEditingJustification(false);
   };
+  // Etapas importadas vêm com os riscos da aba de riscos da planilha, e a
+  // regra antiga (só remover etapa sem risco) deixava a etapa importada sem
+  // saída. Agora a remoção leva os riscos ligados a ela, com a contagem
+  // avisada na confirmação.
   const removeStage = () => {
-    if (riskCount > 0) return;
     onChange((current) => ({
       ...current,
       actions: current.actions.map((candidate) => candidate.id === action.id ? { ...candidate, tasks: candidate.tasks.filter((stage) => stage.id !== task.id) } : candidate),
-      history: [...current.history, historyEntry(`Etapa removida: ${task.title}.`, actor)],
+      risks: (current.risks || []).filter((risk) => !(risk.actionId === action.id && risk.stage === task.title)),
+      history: [...current.history, historyEntry(`Etapa removida: ${task.title}${riskCount ? ` (e ${riskCount} risco${riskCount === 1 ? '' : 's'} vinculado${riskCount === 1 ? '' : 's'})` : ''}.`, actor)],
     }), 'Etapa removida.');
     setConfirmingRemoval(false);
   };
@@ -767,9 +771,8 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
     </div>
     {task.justification && <Button variant="tertiary" icon="eye" className="justification-trigger" onClick={openJustification}>Ver justificativa</Button>}
     {canUpdate && <Button variant="tertiary" icon="edit" className="edit-stage-button" onClick={onEdit}>Editar etapa</Button>}
-    {canManageAction && riskCount === 0 && <Button variant="tertiary" icon="close" className="remove-stage-button" onClick={() => setConfirmingRemoval(true)}>Remover etapa</Button>}
+    {canManageAction && <Button variant="tertiary" icon="close" className="remove-stage-button" onClick={() => setConfirmingRemoval(true)}>Remover etapa</Button>}
     <div className="stage-footer">
-      {canManageAction && riskCount > 0 && <p className="hint">Reatribua os {riskCount} risco{riskCount === 1 ? '' : 's'} desta etapa antes de removê-la.</p>}
       {justifying && canUpdate && <form className="justification-form" onSubmit={saveJustification}><label htmlFor={`justification-${task.id}`}>{pendingStatus ? 'Justificativa do cancelamento' : 'Justificativa da etapa'}</label>{pendingStatus && <p className="justification-help">A situação só será alterada após a confirmação.</p>}<textarea id={`justification-${task.id}`} rows="2" maxLength={400} value={justification} onChange={(event) => setJustification(event.target.value)} placeholder={pendingStatus ? 'Explique por que esta etapa será cancelada.' : 'Informe a causa e, se possível, a nova previsão.'} />{error && <p role="alert" className="form-error">{error}</p>}<div><Button type="button" onClick={cancelJustification}>Cancelar</Button><Button type="submit" variant="primary">{pendingStatus ? 'Confirmar cancelamento' : 'Salvar justificativa'}</Button></div></form>}
     </div>
     {justificationModalOpen && <Modal title="Justificativa da etapa" subtitle={task.title} onClose={closeJustification}>
@@ -785,7 +788,7 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
       </form>
     </Modal>}
     {confirmingRemoval && <Modal title="Remover etapa?" subtitle={task.title} onClose={() => setConfirmingRemoval(false)}>
-      <div className="form-body"><p>Tem certeza de que deseja remover esta etapa? Essa ação não pode ser desfeita.</p></div>
+      <div className="form-body"><p>Tem certeza de que deseja remover esta etapa? Essa ação não pode ser desfeita.{riskCount > 0 && <> Os <strong>{riskCount} risco{riskCount === 1 ? '' : 's'}</strong> vinculado{riskCount === 1 ? '' : 's'} a ela também {riskCount === 1 ? 'será removido' : 'serão removidos'}.</>}</p></div>
       <div className="form-end"><Button onClick={() => setConfirmingRemoval(false)}>Cancelar</Button><Button variant="primary" className="danger-primary" onClick={removeStage}>Remover etapa</Button></div>
     </Modal>}
   </div>;

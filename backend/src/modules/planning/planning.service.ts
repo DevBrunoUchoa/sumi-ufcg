@@ -691,7 +691,10 @@ async function salvarItem(
     for (const task of action.tasks) {
       const etapaAntiga = etapasAntigasPorId.get(task.id);
       if (!etapaAntiga) continue; // já contabilizado acima (novaEtapaMudou)
-      if (etapaAntiga.titulo !== task.title) estruturaAcoesMudou = true;
+      // Renomear etapa é "alterar etapa" (stage.update), como prazo e
+      // parceiros — a ata confirma que as permissões de edição de etapa do
+      // Gestor estão adequadas. Remover etapa continua exigindo action.manage.
+      if (etapaAntiga.titulo !== task.title) statusEtapaMudou = true;
       if (etapaAntiga.situacao !== task.status || etapaAntiga.justificativa !== task.justification || etapaAntiga.parceiros !== task.partners) {
         statusEtapaMudou = true;
       }

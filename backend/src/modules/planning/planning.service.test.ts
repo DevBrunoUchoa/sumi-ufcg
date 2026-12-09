@@ -19,7 +19,7 @@ vi.mock("../auth/auth.repository.js", () => ({ usuarioRepository: { listarPorIds
 const mailerMocks = vi.hoisted(() => ({ enviar: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../lib/mailer.js", () => ({ mailer: { enviar: mailerMocks.enviar } }));
 import { montarWorkspace, removerPlano, salvarWorkspace } from "./planning.service.js";
-import { acaoRepo, indicadorRepo, noPlanoRepo } from "./planning.repository.js";
+import { acaoRepo, etapaRepo, indicadorRepo, noPlanoRepo } from "./planning.repository.js";
 
 const session: SessaoUsuario = {
   authenticated: true,
@@ -315,9 +315,10 @@ describe("salvarWorkspace — Gestor adiciona iniciativas e ações e atribui re
       ...["plan.read_internal", "stage.update", "history.comment", "history.read", ...extras].map((permission) => ({ permission, scope: { type: "axis" as const, planId: planoId, axisId } })),
     ],
   } as SessaoUsuario);
-  const acao = (id: string, title: string, responsibleIds: string[] = []) => ({ id, code: "8.1.1." + id, title, owner: "", responsibleIds, deadline: "", tasks: [] });
+  type AcaoDoItem = Workspace["plans"][number]["items"][number]["actions"][number];
+  const acao = (id: string, title: string, responsibleIds: string[] = []): AcaoDoItem => ({ id, code: "8.1.1." + id, title, owner: "", responsibleIds, deadline: "", tasks: [] });
   type ItemDoPlano = Workspace["plans"][number]["items"][number];
-  const item = (actions: ReturnType<typeof acao>[], extras: Partial<ItemDoPlano> = {}): ItemDoPlano => ({
+  const item = (actions: AcaoDoItem[], extras: Partial<ItemDoPlano> = {}): ItemDoPlano => ({
     id: itemId, code: "8.1.1", axisId, objectiveId, title: "Iniciativa", owner: "", partners: "", description: "", source: "",
     reviewStatus: "draft", reviewNote: "", metric, measurements: [], extras: {}, actions, history: [], risks: [], ...extras,
   });
@@ -383,6 +384,13 @@ describe("salvarWorkspace — Gestor adiciona iniciativas e ações e atribui re
   it("nega ao Gestor alterar ou remover uma ação existente", async () => {
     await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([acao("1", "Outro título")])]))).rejects.toMatchObject({ status: 403 });
     await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([])]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("o Gestor renomeia uma etapa existente só com stage.update", async () => {
+    (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: "e1", acao_id: "1", titulo: "Etapa", situacao: "not_started", prazo: null, justificativa: "", parceiros: "", ordem: 0 }]);
+    const comEtapa = (titulo: string) => ({ ...acao("1", "Ação existente"), tasks: [{ id: "e1", title: titulo, status: "not_started" as const, deadline: "", justification: "", partners: "" }] });
+    await expect(salvarWorkspace(gestor(), workspaceCom([item([comEtapa("Etapa renomeada")])]))).resolves.toBeUndefined();
+    (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   });
 
   it("nega adicionar uma ação e alterar outra no mesmo save", async () => {

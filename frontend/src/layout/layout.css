@@ -226,3 +226,17 @@ html[data-alto-contraste="true"] :is(.sumi-menu, .sumi-accessibility-panel, .pub
   .sumi-shell .action-detail-heading { flex-direction: column; align-items: stretch; gap: var(--spacing-scale-2x); }
   .sumi-shell .action-detail-cta { flex-shrink: 1; gap: var(--spacing-scale-base); }
 }
+
+/* Sino de avisos da SEPLAN (Notifications.jsx) — mesmo desenho do menu de acessibilidade. */
+.sumi-notifications { position: relative; }
+.sumi-notifications summary { list-style: none; display: flex; align-items: center; gap: var(--spacing-scale-base); cursor: pointer; }
+.sumi-notifications summary::-webkit-details-marker { display: none; }
+.notification-count { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--danger); color: var(--text-on-primary); font-size: var(--font-size-scale-down-01); font-weight: var(--font-weight-semi-bold); line-height: 20px; text-align: center; }
+.sumi-notifications-panel { position: absolute; top: calc(100% + 12px); right: 0; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--elevation-layer-2); padding: var(--spacing-scale-2x); width: min(380px, 90vw); max-height: 70vh; overflow-y: auto; display: grid; gap: var(--spacing-scale-base); z-index: 30; }
+.notifications-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-scale-2x); }
+.sumi-notifications-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--spacing-scale-base); }
+.sumi-notifications-panel li { display: grid; gap: var(--spacing-scale-half); padding: var(--spacing-scale-base) var(--spacing-scale-2x); border: 1px solid var(--border-soft); border-radius: 4px; }
+.sumi-notifications-panel li.unread { border-left: 4px solid var(--primary); background: var(--surface-soft); }
+.sumi-notifications-panel li p { margin: 0; font-size: var(--font-size-scale-base); line-height: var(--font-line-height-medium); overflow-wrap: anywhere; }
+.sumi-notifications-panel li small { color: var(--text-muted); }
+@media (max-width: 640px) { .notification-label { display: none; } .sumi-notifications-panel { position: fixed; top: 64px; right: 5vw; left: 5vw; width: auto; } }

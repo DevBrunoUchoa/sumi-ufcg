@@ -5,7 +5,7 @@ defineBrDatetimePicker();
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faTableCellsLarge, faLayerGroup, faPlus, faArrowRight, faChevronRight, faMagnifyingGlass, faCheck, faXmark, faPen, faRotateLeft,
-faChartColumn, faListUl, faBook, faLeaf, faCircleInfo, faUser, faCalendar, faLink, faDownload, faUpload, faShieldHalved, faEye, faCircleHalfStroke, faHandsAslInterpreting, faBars, faUniversalAccess, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
+faChartColumn, faListUl, faBook, faLeaf, faCircleInfo, faUser, faCalendar, faLink, faDownload, faUpload, faShieldHalved, faEye, faCircleHalfStroke, faHandsAslInterpreting, faBars, faUniversalAccess, faMoon, faSun, faBell } from '@fortawesome/free-solid-svg-icons';
 
 const iconMap = {
   grid: faTableCellsLarge,
@@ -36,6 +36,7 @@ const iconMap = {
   accessibility: faUniversalAccess,
   moon: faMoon,
   sun: faSun,
+  bell: faBell,
 };
 
 export function Icon({ name, size = 18, ...props }) {

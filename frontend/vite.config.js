@@ -58,6 +58,21 @@ function developmentSession() {
           response.end(JSON.stringify(['administrator', 'axis_contributor', 'axis_reviewer'].map((profile) => ({ id: developmentSessions[profile].user.id, nome: developmentSessions[profile].user.name }))));
           return;
         }
+        // Avisos da SEPLAN (prévia local): uma notificação de exemplo, para ver o sino sem backend.
+        if (request.url?.split('?')[0] === '/api/v1/notificacoes' && request.method === 'GET') {
+          response.statusCode = 200;
+          response.setHeader('Content-Type', 'application/json; charset=utf-8');
+          response.setHeader('Cache-Control', 'no-store');
+          const itens = [{ id: 'dev-n1', tipo: 'etapa_cancelada', texto: 'Etapa “Elaborar a minuta da portaria” cancelada na ação 8.1.3.1 (iniciativa 8.1.3 · Elaborar o Plano de Gestão de Riscos da UFCG). Justificativa: Mudou a prioridade.', criadaEm: new Date().toISOString(), autor: 'Usuário do Eixo', planoId: 'pdi', itemId: 'riscos', acaoId: 'comissao', lida: devNotificationsRead }];
+          response.end(JSON.stringify({ itens, naoLidas: devNotificationsRead ? 0 : 1 }));
+          return;
+        }
+        if (request.url?.split('?')[0] === '/api/v1/notificacoes/lidas' && request.method === 'POST') {
+          devNotificationsRead = true;
+          response.statusCode = 204;
+          response.end();
+          return;
+        }
         const profileMatch = request.url?.match(/^\/__dev\/session\/(administrator|public|axis_contributor|axis_reviewer)$/);
         if (request.method === 'GET' && profileMatch) {
           response.statusCode = 302;
@@ -78,6 +93,8 @@ function developmentSession() {
     },
   };
 }
+
+let devNotificationsRead = false;
 
 export default defineConfig(({ mode }) => ({
   // O middleware de sessão de desenvolvimento só entra quando ninguém pediu

@@ -7,6 +7,7 @@ import { prepareRiskWrite } from "./risk-write-policy.js";
 import { normalizeObjectiveOds, objectiveData } from "./objective-ods.js";
 import { pode } from "../auth/auth.can.js";
 import { usuarioRepository } from "../auth/auth.repository.js";
+import { notificacoesService, type CancelamentoDeEtapas } from "../notificacoes/notificacoes.service.js";
 import type { SessaoUsuario } from "../auth/auth.types.js";
 import {
   acaoRepo,
@@ -507,6 +508,17 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
     ({ row: atual, item }) => (atual?.dados as { reviewStatus?: string } | undefined)?.reviewStatus !== "submitted" && item.reviewStatus === "submitted",
   );
 
+  // Etapas que este save levou de outra situação para "cancelada" — também
+  // calculado antes de gravar (a situação antiga some depois). A SEPLAN só
+  // sabia do cancelamento ao puxar um relatório; agora cada save que cancela
+  // etapas gera uma notificação por iniciativa (ver notificacoes.service).
+  const cancelamentos: CancelamentoDeEtapas[] = itensParaGravar.flatMap(({ item }) => {
+    const etapas = item.actions.flatMap((action) => action.tasks
+      .filter((task) => task.status === "cancelled" && (estadoAntigo.etapasPorAcao.get(action.id) ?? []).some((row) => row.id === task.id && row.situacao !== "cancelled"))
+      .map((task) => ({ action, task })));
+    return etapas.length ? [{ item, etapas }] : [];
+  });
+
   // Paralelo, não sequencial: cada salvarItem já faz uma dezena de
   // idas-e-voltas ao banco por item, e um workspace com muitos itens
   // (ex.: importação de planilha) levava tempo demais nesse somatório
@@ -529,6 +541,12 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
   if (itensRecemEnviados.length > 0) {
     notificarResponsaveisDeSubmissao(plano, itensRecemEnviados.map(({ item }) => item)).catch((err) =>
       logger.error({ err }, "Falha ao notificar responsáveis de itens enviados para validação"),
+    );
+  }
+
+  if (cancelamentos.length > 0) {
+    notificacoesService.registrarCancelamentos(sessao, plano, cancelamentos).catch((err) =>
+      logger.error({ err }, "Falha ao registrar notificação de etapa cancelada"),
     );
   }
 

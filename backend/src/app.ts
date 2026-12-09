@@ -16,6 +16,7 @@ import { anexosRouter } from "./modules/planning/anexos.routes.js";
 import { importacaoRouter } from "./modules/planning/importacao.routes.js";
 import { eixoVersoesRouter } from "./modules/planning/eixoVersoes.routes.js";
 import { usuariosAdminRouter } from "./modules/auth/usuarios-admin.routes.js";
+import { notificacoesRouter } from "./modules/notificacoes/notificacoes.routes.js";
 
 export function createApp() {
   const app = express();
@@ -102,6 +103,7 @@ export function createApp() {
   app.use(anexosRouter);
   app.use(importacaoRouter);
   app.use(eixoVersoesRouter);
+  app.use(notificacoesRouter);
   app.use(planosRouter);
   // app.use(indicadoresRouter); app.use(riscosRouter);
 

@@ -6,6 +6,8 @@ import { isDashboardRoute } from '../planning/navigation.js';
 import { useTranslation } from '../i18n/context.jsx';
 import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
 import { PlanTree } from '../planning/PlanTree.jsx';
+import { Notifications } from './Notifications.jsx';
+import { can, PERMISSIONS } from '../auth/permissions.js';
 
 const TREE_PREFERENCE_KEY = 'sumi.ui.plan-tree-open';
 // Abaixo desta largura a árvore do eixo abre por cima do conteúdo, como diálogo.
@@ -235,6 +237,7 @@ export function AppShell({ route, plan, session, mode, links = [], contextualNav
                   <a href="#/ajuda">{t('shell.accessibility.helpLink')}</a>
                 </div>
               </details>
+              {session.authenticated && can(session, PERMISSIONS.MANAGE_MODEL) && <Notifications />}
               {session.authenticated ? (
                 <div className="account-summary">
                   <span className="account-avatar" aria-hidden="true"><Icon name="user" size={16} /></span>

@@ -18,6 +18,8 @@ const authMocks = vi.hoisted(() => ({ listarPorIds: vi.fn().mockResolvedValue([]
 vi.mock("../auth/auth.repository.js", () => ({ usuarioRepository: { listarPorIds: authMocks.listarPorIds } }));
 const mailerMocks = vi.hoisted(() => ({ enviar: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../lib/mailer.js", () => ({ mailer: { enviar: mailerMocks.enviar } }));
+const notificacaoMocks = vi.hoisted(() => ({ registrarCancelamentos: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../notificacoes/notificacoes.service.js", () => ({ notificacoesService: { registrarCancelamentos: notificacaoMocks.registrarCancelamentos } }));
 import { montarWorkspace, removerPlano, salvarWorkspace } from "./planning.service.js";
 import { acaoRepo, etapaRepo, indicadorRepo, noPlanoRepo } from "./planning.repository.js";
 
@@ -390,6 +392,20 @@ describe("salvarWorkspace — Gestor adiciona iniciativas e ações e atribui re
     (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: "e1", acao_id: "1", titulo: "Etapa", situacao: "not_started", prazo: null, justificativa: "", parceiros: "", ordem: 0 }]);
     const comEtapa = (titulo: string) => ({ ...acao("1", "Ação existente"), tasks: [{ id: "e1", title: titulo, status: "not_started" as const, deadline: "", justification: "", partners: "", progress: 0, notes: "" }] });
     await expect(salvarWorkspace(gestor(), workspaceCom([item([comEtapa("Etapa renomeada")])]))).resolves.toBeUndefined();
+    (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  });
+
+  it("cancelar uma etapa existente gera notificação para a SEPLAN; salvar sem cancelar não", async () => {
+    notificacaoMocks.registrarCancelamentos.mockClear();
+    (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: "e1", acao_id: "1", titulo: "Etapa", situacao: "in_progress", prazo: null, justificativa: "", parceiros: "", ordem: 0 }]);
+    const comSituacao = (status: "in_progress" | "cancelled") => ({ ...acao("1", "Ação existente"), tasks: [{ id: "e1", title: "Etapa", status, deadline: "", justification: status === "cancelled" ? "Mudou a prioridade" : "", partners: "", progress: 0, notes: "" }] });
+    await salvarWorkspace(gestor(), workspaceCom([item([comSituacao("in_progress")])]));
+    expect(notificacaoMocks.registrarCancelamentos).not.toHaveBeenCalled();
+    await salvarWorkspace(gestor(), workspaceCom([item([comSituacao("cancelled")])]));
+    expect(notificacaoMocks.registrarCancelamentos).toHaveBeenCalledTimes(1);
+    const [, , cancelamentos] = notificacaoMocks.registrarCancelamentos.mock.calls[0]!;
+    expect(cancelamentos).toHaveLength(1);
+    expect(cancelamentos[0].etapas.map((e: { task: { id: string } }) => e.task.id)).toEqual(["e1"]);
     (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   });
 

@@ -94,6 +94,7 @@ const actionSchema = z.object({
   code: presente,
   title: presente,
   owner: z.string(),
+  responsibleIds: z.array(presente).max(50).default([]),
   deadline: z.string(),
   tasks: z.array(stageSchema),
 });

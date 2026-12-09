@@ -17,6 +17,9 @@ export const PERMISSIONS = Object.freeze({
   VIEW_WORK_QUEUE: 'work_queue.read',
   VIEW_REVIEW_QUEUE: 'review_queue.read',
   ATTACH_FILE: 'item.attach',
+  CREATE_ITEM: 'item.create',
+  CREATE_ACTION: 'action.create',
+  ASSIGN_ACTION: 'action.assign',
 });
 
 export const ALL_PERMISSIONS = Object.freeze(Object.values(PERMISSIONS));
@@ -41,4 +44,16 @@ export function resourceFor(plan, item) {
     axisId: item?.axisId,
     itemId: item?.id,
   };
+}
+
+export function canViewPlan(session, plan) {
+  const planResource = { planId: plan?.id };
+  const hasInternalAccess = can(session, PERMISSIONS.VIEW_INTERNAL_PLAN, planResource)
+    || (plan?.axes || []).some((axis) => can(session, PERMISSIONS.VIEW_INTERNAL_PLAN, {
+      planId: plan?.id,
+      axisId: axis.id,
+    }));
+
+  return hasInternalAccess
+    || (plan?.status === 'published' && can(session, PERMISSIONS.VIEW_PUBLISHED_PLAN, planResource));
 }

@@ -50,6 +50,14 @@ function developmentSession() {
           })));
           return;
         }
+        // Usuários cadastrados (id e nome) para os responsáveis das ações.
+        if (request.method === 'GET' && request.url?.split('?')[0] === '/api/v1/usuarios') {
+          response.statusCode = 200;
+          response.setHeader('Content-Type', 'application/json; charset=utf-8');
+          response.setHeader('Cache-Control', 'no-store');
+          response.end(JSON.stringify(['administrator', 'axis_contributor', 'axis_reviewer'].map((profile) => ({ id: developmentSessions[profile].user.id, nome: developmentSessions[profile].user.name }))));
+          return;
+        }
         const profileMatch = request.url?.match(/^\/__dev\/session\/(administrator|public|axis_contributor|axis_reviewer)$/);
         if (request.method === 'GET' && profileMatch) {
           response.statusCode = 302;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Field, Icon } from '../ui.jsx';
 import { redefinirSenha, solicitarRedefinicaoSenha } from './password-reset-client.js';
 import { useTranslation } from '../i18n/context.jsx';
+import { alterarMinhaSenha } from '../usuarios-client.js';
 
 // Pede o e-mail e dispara o link de redefinição — a resposta é sempre a
 // mesma (sucesso), exista ou não o e-mail, pra não virar uma forma de
@@ -111,6 +112,60 @@ export function ResetPasswordPage({ token }) {
         </form>
       )}
       <div className="access-public-info"><a href="#/login"><Icon name="arrow" size={14} />{t('forgotPassword.backToLogin')}</a></div>
+    </div>
+  );
+}
+
+// Troca da própria senha por quem está logado, informando a senha atual —
+// pedido da ata: sem isto, só o administrador (tela de Usuários) ou o link
+// por e-mail trocavam a senha.
+export function ChangePasswordPage() {
+  const { t } = useTranslation();
+  const [atual, setAtual] = useState('');
+  const [senha, setSenha] = useState('');
+  const [confirmacao, setConfirmacao] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    setError('');
+    if (senha.length < 8) { setError(t('resetPassword.errorLength')); return; }
+    if (senha !== confirmacao) { setError(t('resetPassword.errorMismatch')); return; }
+    setLoading(true);
+    try {
+      await alterarMinhaSenha(atual, senha);
+      setDone(true);
+    } catch (err) {
+      setError(err.message || t('changePassword.errorGeneric'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="access-layout">
+      {done ? (
+        <section className="br-card login-form"><div className="form-body">
+          <h1>{t('changePassword.doneTitle')}</h1>
+          <p>{t('changePassword.doneText')}</p>
+          <a className="br-button primary" href="#/inicio">{t('changePassword.backHome')} <Icon name="arrow" size={16} /></a>
+        </div></section>
+      ) : (
+        <form className="login-form" onSubmit={submit}>
+          <div className="form-body">
+            <h1>{t('changePassword.title')}</h1>
+            <Field label={t('changePassword.currentLabel')}><input type="password" required autoComplete="current-password" disabled={loading} value={atual} onChange={(event) => setAtual(event.target.value)} /></Field>
+            <Field label={t('resetPassword.newPasswordLabel')} help={t('resetPassword.newPasswordHelp')}><input type="password" required minLength={8} autoComplete="new-password" disabled={loading} value={senha} onChange={(event) => setSenha(event.target.value)} /></Field>
+            <Field label={t('resetPassword.confirmPasswordLabel')}><input type="password" required minLength={8} autoComplete="new-password" disabled={loading} value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} /></Field>
+            {error && <p role="alert" className="form-error">{error}</p>}
+          </div>
+          <div className="form-end">
+            <Button type="submit" variant="primary" block disabled={loading}>{loading ? t('resetPassword.saving') : t('changePassword.submit')}</Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

@@ -26,19 +26,28 @@ export const PERMISSOES = Object.freeze({
   VIEW_WORK_QUEUE: "work_queue.read",
   VIEW_REVIEW_QUEUE: "review_queue.read",
   ATTACH_FILE: "item.attach",
+  CREATE_ITEM: "item.create",
+  CREATE_ACTION: "action.create",
+  ASSIGN_ACTION: "action.assign",
 } as const);
 
 /** O administrador recebe, em escopo global, todo o vocabulário do contrato. */
 export const TODAS_PERMISSOES_ADMIN = PERMISSION_CODES;
 
 /**
- * Concedidas por eixo a quem está em `managerIds` (Responsável Técnico do Eixo).
+ * Concedidas por eixo a quem está em `managerIds` (Gestor do Eixo).
  *
  * O Plano de Negócio limita o Gestor ao nível da etapa: cadastrar e alterar
  * etapas, informar resultados, justificar e anexar — e os riscos, que nascem
  * das etapas. Objetivos, iniciativas, metas e ações (EDIT_ITEM, EDIT_TARGET,
  * MANAGE_ACTION) ficam com o Administrador Estratégico, e com eles a
  * importação de planilha, que exige EDIT_ITEM no eixo (importarPlanilha).
+ *
+ * A ata da reunião sobre os níveis de acesso acrescentou ao Gestor adicionar
+ * iniciativas e ações no seu eixo e atribuir responsáveis às ações
+ * (CREATE_ITEM, CREATE_ACTION, ASSIGN_ACTION). Alterar ou remover o que já
+ * existe continua fora: a mesma ata confirma que gestores não alteram
+ * objetivos, iniciativas e ações depois da aprovação.
  */
 export const PERMISSOES_GESTOR_EIXO = Object.freeze([
   PERMISSOES.VIEW_INTERNAL_PLAN,
@@ -50,9 +59,12 @@ export const PERMISSOES_GESTOR_EIXO = Object.freeze([
   PERMISSOES.COMMENT_HISTORY,
   PERMISSOES.SUBMIT_ITEM,
   PERMISSOES.ATTACH_FILE,
+  PERMISSOES.CREATE_ITEM,
+  PERMISSOES.CREATE_ACTION,
+  PERMISSOES.ASSIGN_ACTION,
 ]);
 
-/** Concedidas por eixo a quem está em `reviewerIds` (Gestor do Eixo). */
+/** Concedidas por eixo a quem está em `reviewerIds` (Responsável Técnico do Eixo). */
 export const PERMISSOES_RESPONSAVEL_EIXO = Object.freeze([
   PERMISSOES.VIEW_INTERNAL_PLAN,
   PERMISSOES.VIEW_RISK,

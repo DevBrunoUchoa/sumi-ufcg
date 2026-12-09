@@ -22,18 +22,48 @@ export function createApp() {
 
   app.disable("x-powered-by");
   app.use(
-    helmet({
-      // CSP padrão do helmet só libera 'self' em script/connect/img/media —
-      // o widget do VLibras (tradutor de Libras, vlibras.gov.br) carrega um
-      // script externo e baixa os assets do avatar (Unity/WebGL) desse
-      // mesmo domínio, então precisa de uma exceção explícita.
+  helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
       contentSecurityPolicy: {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-          "script-src": ["'self'", "https://vlibras.gov.br"],
-          "connect-src": ["'self'", "https://vlibras.gov.br"],
-          "img-src": ["'self'", "data:", "https://vlibras.gov.br"],
-          "media-src": ["'self'", "https://vlibras.gov.br"],
+          "script-src": [
+            "'self'",
+            "'unsafe-inline'",
+            "'unsafe-eval'",
+            "'wasm-unsafe-eval'",
+            "blob:",
+            "https://vlibras.gov.br",
+            "https://*.vlibras.gov.br",
+            "https://cdn.jsdelivr.net",
+          ],
+          "script-src-attr": ["'unsafe-inline'"],
+          "connect-src": [
+            "'self'",
+            "blob:",
+            "data:",
+            "https://vlibras.gov.br",
+            "https://*.vlibras.gov.br",
+            "https://cdn.jsdelivr.net",
+          ],
+          "img-src": [
+            "'self'",
+            "data:",
+            "blob:",
+            "https://vlibras.gov.br",
+            "https://*.vlibras.gov.br",
+            "https://cdn.jsdelivr.net",
+          ],
+          "media-src": [
+            "'self'",
+            "blob:",
+            "https://vlibras.gov.br",
+            "https://*.vlibras.gov.br",
+            "https://cdn.jsdelivr.net",
+          ],
+          "worker-src": ["'self'", "blob:"],
+          "child-src": ["'self'", "blob:", "https://vlibras.gov.br", "https://*.vlibras.gov.br"],
+          "frame-src": ["'self'", "blob:", "https://vlibras.gov.br", "https://*.vlibras.gov.br"],
         },
       },
     }),

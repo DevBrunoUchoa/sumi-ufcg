@@ -18,8 +18,8 @@ const authMocks = vi.hoisted(() => ({ listarPorIds: vi.fn().mockResolvedValue([]
 vi.mock("../auth/auth.repository.js", () => ({ usuarioRepository: { listarPorIds: authMocks.listarPorIds } }));
 const mailerMocks = vi.hoisted(() => ({ enviar: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../lib/mailer.js", () => ({ mailer: { enviar: mailerMocks.enviar } }));
-import { removerPlano, salvarWorkspace } from "./planning.service.js";
-import { noPlanoRepo } from "./planning.repository.js";
+import { montarWorkspace, removerPlano, salvarWorkspace } from "./planning.service.js";
+import { acaoRepo, indicadorRepo, noPlanoRepo } from "./planning.repository.js";
 
 const session: SessaoUsuario = {
   authenticated: true,
@@ -31,6 +31,45 @@ const workspace = (): Workspace => ({ version: 2, plans: [], templates: [{
   labels: { axis: "Eixo", objective: "Objetivo", item: "Iniciativa" },
   defaultPeriodicity: "annual", fields: [],
 }] });
+
+describe("montarWorkspace — visibilidade por escopo de eixo", () => {
+  const planoId = "p1";
+  const axisId = "a1";
+  const now = new Date().toISOString();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listar.mockResolvedValue([{ id: "pdi", tipo: "PDI", nome: "PDI", versao: 1, descricao: null, rotulos: {}, periodicidade_padrao: "annual", campos_extras: [] }]);
+    (noPlanoRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: planoId, tipo_plano_id: "pdi", no_pai_id: null, nivel: -1, ordem: 0, dados: { shortName: "PDI", name: "PDI", start: 2026, end: 2030, status: "draft" }, criado_em: now, atualizado_em: now },
+      { id: axisId, tipo_plano_id: "pdi", no_pai_id: planoId, nivel: 0, ordem: 0, dados: { code: "1", name: "Eixo", managerIds: [], reviewerIds: [], customGrants: [] }, criado_em: now, atualizado_em: now },
+    ]);
+  });
+
+  it("inclui rascunho quando o acesso interno está concedido no eixo", async () => {
+    const gestor: SessaoUsuario = {
+      authenticated: true,
+      user: { id: "gestor", name: "Gestor", email: null },
+      roles: [],
+      grants: [{ permission: "plan.read_internal", scope: { type: "axis", planId: planoId, axisId } }],
+    };
+
+    const result = await montarWorkspace(gestor);
+
+    expect(result.plans.map((plan) => plan.id)).toEqual([planoId]);
+  });
+
+  it("continua ocultando rascunho sem acesso ao plano ou a seus eixos", async () => {
+    const result = await montarWorkspace({
+      authenticated: true,
+      user: { id: "outro", name: "Outro", email: null },
+      roles: [],
+      grants: [],
+    });
+
+    expect(result.plans).toHaveLength(0);
+  });
+});
 
 describe("salvarWorkspace com metadados JSONB", () => {
   beforeEach(() => {
@@ -255,6 +294,130 @@ describe("salvarWorkspace — notifica responsáveis quando um item é enviado p
     await salvarWorkspace(gestor, workspaceComItem("submitted"));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(mailerMocks.enviar).not.toHaveBeenCalled();
+  });
+});
+
+describe("salvarWorkspace — Gestor adiciona iniciativas e ações e atribui responsáveis (ata), sem alterar o que existe", () => {
+  const planoId = "p1";
+  const axisId = "a1";
+  const outroEixo = "a2";
+  const objectiveId = "o1";
+  const objetivoOutroEixo = "o2";
+  const itemId = "i1";
+  const now = new Date().toISOString();
+  const template = { id: "pdi", type: "PDI" as const, name: "PDI", version: 1, description: "", labels: { axis: "Eixo", objective: "Objetivo", item: "Iniciativa" }, defaultPeriodicity: "annual" as const, fields: [] };
+  const metric = { name: "", measurementMode: "manual" as const, valueType: "number" as const, unit: "", periodicity: "annual" as const, baseline: null, reference: "", direction: "up" as const, targets: {}, formula: "" };
+  const gestor = (extras: string[] = []): SessaoUsuario => ({
+    authenticated: true,
+    user: { id: "gestor-1", name: "Gestor", email: "gestor@example.test" }, roles: [],
+    grants: [
+      { permission: "plan.read_published", scope: { type: "global" } },
+      ...["plan.read_internal", "stage.update", "history.comment", "history.read", ...extras].map((permission) => ({ permission, scope: { type: "axis" as const, planId: planoId, axisId } })),
+    ],
+  } as SessaoUsuario);
+  const acao = (id: string, title: string, responsibleIds: string[] = []) => ({ id, code: "8.1.1." + id, title, owner: "", responsibleIds, deadline: "", tasks: [] });
+  type ItemDoPlano = Workspace["plans"][number]["items"][number];
+  const item = (actions: ReturnType<typeof acao>[], extras: Partial<ItemDoPlano> = {}): ItemDoPlano => ({
+    id: itemId, code: "8.1.1", axisId, objectiveId, title: "Iniciativa", owner: "", partners: "", description: "", source: "",
+    reviewStatus: "draft", reviewNote: "", metric, measurements: [], extras: {}, actions, history: [], risks: [], ...extras,
+  });
+  const workspaceCom = (items: ItemDoPlano[]): Workspace => ({
+    version: 2, templates: [template],
+    plans: [{
+      id: planoId, type: "PDI", shortName: "PDI", name: "PDI", start: 2026, end: 2030, status: "published", template,
+      axes: [
+        { id: axisId, code: "8", name: "Governança", color: "#000", ownerUnit: "SEPLAN", managerIds: ["gestor-1"], reviewerIds: [], customGrants: [] },
+        { id: outroEixo, code: "7", name: "Pessoas", color: "#000", ownerUnit: "PRGP", managerIds: [], reviewerIds: [], customGrants: [] },
+      ],
+      objectives: [{ id: objectiveId, axisId, code: "8.1", title: "Objetivo" }, { id: objetivoOutroEixo, axisId: outroEixo, code: "7.1", title: "Objetivo de outro eixo" }],
+      items,
+    }],
+  });
+  const rowAcao = (id: string, titulo: string) => ({ id, no_plano_id: itemId, codigo: "8.1.1." + id, titulo, responsavel: "", prazo: null, ordem: 0 });
+  const itemRow = (responsaveisPorAcao?: Record<string, string[]>) => ({ id: itemId, tipo_plano_id: "pdi", no_pai_id: objectiveId, nivel: 2, ordem: 0, dados: { code: "8.1.1", title: "Iniciativa", owner: "", partners: "", description: "", source: "", reviewStatus: "draft", reviewNote: "", extras: {}, ...(responsaveisPorAcao ? { responsaveisPorAcao } : {}) }, criado_em: now, atualizado_em: now });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listar.mockResolvedValue([{ id: "pdi", versao: 1, rotulos: { item: "Iniciativa", axis: "Eixo", objective: "Objetivo" }, campos_extras: [] }]);
+    (noPlanoRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: planoId, tipo_plano_id: "pdi", no_pai_id: null, nivel: -1, ordem: 0, dados: { shortName: "PDI", name: "PDI", start: 2026, end: 2030, status: "published" }, criado_em: now, atualizado_em: now },
+      { id: axisId, tipo_plano_id: "pdi", no_pai_id: planoId, nivel: 0, ordem: 0, dados: { code: "8", name: "Governança", color: "#000", ownerUnit: "SEPLAN", managerIds: ["gestor-1"], reviewerIds: [], customGrants: [] }, criado_em: now, atualizado_em: now },
+      { id: outroEixo, tipo_plano_id: "pdi", no_pai_id: planoId, nivel: 0, ordem: 1, dados: { code: "7", name: "Pessoas", color: "#000", ownerUnit: "PRGP", managerIds: [], reviewerIds: [], customGrants: [] }, criado_em: now, atualizado_em: now },
+      { id: objectiveId, tipo_plano_id: "pdi", no_pai_id: axisId, nivel: 1, ordem: 0, dados: { code: "8.1", title: "Objetivo" }, criado_em: now, atualizado_em: now },
+      { id: objetivoOutroEixo, tipo_plano_id: "pdi", no_pai_id: outroEixo, nivel: 1, ordem: 0, dados: { code: "7.1", title: "Objetivo de outro eixo" }, criado_em: now, atualizado_em: now },
+      itemRow(),
+    ]);
+    (indicadorRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { no_plano_id: itemId, nome: "", modo_medicao: "manual", tipo_valor: "number", unidade: "", periodicidade: "annual", linha_base: null, referencia: "", direcao: "up", metas: {}, formula: "", valor_concluido: null },
+    ]);
+    (acaoRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([rowAcao("1", "Ação existente")]);
+  });
+
+  it("o Gestor cria uma iniciativa nova, com ação e metas, no seu eixo", async () => {
+    const nova = item([acao("n1", "Ação nova")], { id: "i-novo", code: "8.1.2", metric: { ...metric, targets: { 2026: 10 } } });
+    await expect(salvarWorkspace(gestor(["item.create", "action.create"]), workspaceCom([item([acao("1", "Ação existente")]), nova]))).resolves.toBeUndefined();
+  });
+
+  it("nega criar iniciativa sem item.create", async () => {
+    const nova = item([], { id: "i-novo", code: "8.1.2" });
+    await expect(salvarWorkspace(gestor(), workspaceCom([item([acao("1", "Ação existente")]), nova]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("nega criar iniciativa com item.create quando o objetivo é de outro eixo", async () => {
+    const nova = item([], { id: "i-novo", code: "7.1.1", objectiveId: objetivoOutroEixo });
+    await expect(salvarWorkspace(gestor(["item.create"]), workspaceCom([item([acao("1", "Ação existente")]), nova]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("nega ao Gestor alterar o título de uma iniciativa existente", async () => {
+    await expect(salvarWorkspace(gestor(["item.create", "action.create"]), workspaceCom([item([acao("1", "Ação existente")], { title: "Outro título" })]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("o Gestor adiciona uma ação nova a uma iniciativa existente", async () => {
+    await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([acao("1", "Ação existente"), acao("2", "Ação nova")])]))).resolves.toBeUndefined();
+  });
+
+  it("nega adicionar ação sem action.create", async () => {
+    await expect(salvarWorkspace(gestor(), workspaceCom([item([acao("1", "Ação existente"), acao("2", "Ação nova")])]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("nega ao Gestor alterar ou remover uma ação existente", async () => {
+    await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([acao("1", "Outro título")])]))).rejects.toMatchObject({ status: 403 });
+    await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([])]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("nega adicionar uma ação e alterar outra no mesmo save", async () => {
+    await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([acao("1", "Outro título"), acao("2", "Ação nova")])]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("o Gestor atribui responsáveis a uma ação existente; ficam nos dados da iniciativa, não em sumi_acao", async () => {
+    await expect(salvarWorkspace(gestor(["action.assign"]), workspaceCom([item([acao("1", "Ação existente", ["u-1", "u-2"])])]))).resolves.toBeUndefined();
+    const gravacaoDoItem = (noPlanoRepo.upsertLote as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0][0]).find((row) => row.id === itemId);
+    expect(gravacaoDoItem.dados.responsaveisPorAcao).toEqual({ 1: ["u-1", "u-2"] });
+    expect((acaoRepo.inserirLote as ReturnType<typeof vi.fn>).mock.calls[0]![0][0]).not.toHaveProperty("responsaveis_ids");
+  });
+
+  it("nega atribuir responsáveis sem action.assign", async () => {
+    await expect(salvarWorkspace(gestor(), workspaceCom([item([acao("1", "Ação existente", ["u-1"])])]))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("recusa criar iniciativa com o id de outro registro (aqui, um objetivo), sem gravar por cima dele", async () => {
+    const nova = item([], { id: objetivoOutroEixo, code: "8.1.9" });
+    await expect(salvarWorkspace(gestor(["item.create"]), workspaceCom([item([acao("1", "Ação existente")]), nova]))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("recusa adicionar ação com o id de uma ação de outra iniciativa, antes de apagar as ações", async () => {
+    (acaoRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([rowAcao("1", "Ação existente"), { ...rowAcao("9", "Ação de outra iniciativa"), no_plano_id: "outro-item" }]);
+    await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([acao("1", "Ação existente"), acao("9", "Ação nova")])]))).rejects.toMatchObject({ status: 409 });
+    expect(acaoRepo.removerPorItens).not.toHaveBeenCalled();
+  });
+
+  it("responsáveis já gravados e devolvidos iguais não exigem action.assign nem contam como alterar a iniciativa", async () => {
+    (noPlanoRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([
+      ...(await (noPlanoRepo.listarTodos as ReturnType<typeof vi.fn>)()).filter((row: { id: string }) => row.id !== itemId),
+      itemRow({ 1: ["u-1"] }),
+    ]);
+    await expect(salvarWorkspace(gestor(), workspaceCom([item([acao("1", "Ação existente", ["u-1"])])]))).resolves.toBeUndefined();
+    await expect(salvarWorkspace(gestor(), workspaceCom([item([acao("1", "Ação existente")])]))).rejects.toMatchObject({ status: 403 });
   });
 });
 

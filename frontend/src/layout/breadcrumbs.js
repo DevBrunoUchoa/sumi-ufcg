@@ -17,7 +17,7 @@ export function breadcrumbsFor(route, plan) {
     if (view === 'historico') entries.push({ label: 'Histórico' });
     if (view === 'riscos') entries.push({ label: stage ? `Riscos da etapa · ${stage.title}` : 'Riscos da ação' });
   } else {
-    const labels = { '/planejamentos': 'Planos', '/pendencias': 'Minhas pendências', '/validacoes': 'Validações', '/modelos': 'Modelos de plano', '/usuarios': 'Usuários', '/sobre': 'Sobre o SUMI', '/ajuda': 'Ajuda', '/privacidade': 'Privacidade' };
+    const labels = { '/planejamentos': 'Planos', '/pendencias': 'Minhas pendências', '/validacoes': 'Validações', '/modelos': 'Modelos de plano', '/usuarios': 'Usuários', '/alterar-senha': 'Alterar senha', '/sobre': 'Sobre o SUMI', '/ajuda': 'Ajuda', '/privacidade': 'Privacidade' };
     entries.push({ label: labels[route.path] || 'Página não encontrada' });
   }
   return entries;

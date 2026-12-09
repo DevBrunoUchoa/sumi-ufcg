@@ -15,6 +15,12 @@ export const redefinirSenhaSchema = z.object({
   novaSenha: z.string().min(8, "a senha precisa ter pelo menos 8 caracteres"),
 });
 
+/** Troca da própria senha por quem está logado (ata: o usuário não conseguia sem ser administrador). */
+export const alterarSenhaSchema = z.object({
+  senhaAtual: z.string().min(1, "informe a senha atual"),
+  novaSenha: redefinirSenhaSchema.shape.novaSenha,
+});
+
 export function parseOrLancar<T>(schema: z.ZodType<T>, valor: unknown): T {
   const resultado = schema.safeParse(valor);
   if (!resultado.success) {

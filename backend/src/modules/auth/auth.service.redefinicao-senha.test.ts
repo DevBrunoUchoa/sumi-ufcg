@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   buscarPorEmail: vi.fn(),
+  buscarPorId: vi.fn(),
   atualizar: vi.fn(),
   criarToken: vi.fn(),
   buscarValido: vi.fn(),
@@ -10,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./auth.repository.js", () => ({
-  usuarioRepository: { buscarPorEmail: mocks.buscarPorEmail, atualizar: mocks.atualizar },
+  usuarioRepository: { buscarPorEmail: mocks.buscarPorEmail, buscarPorId: mocks.buscarPorId, atualizar: mocks.atualizar },
   sessaoRepository: {},
   eixoRepository: {},
   redefinicaoSenhaRepository: { criar: mocks.criarToken, buscarValido: mocks.buscarValido, marcarUsado: mocks.marcarUsado },
@@ -21,6 +22,26 @@ vi.mock("../../lib/mailer.js", () => ({
 }));
 
 import { authService } from "./auth.service.js";
+import { gerarHashSenha, verificarSenha } from "../../lib/password.js";
+
+describe("alterarSenha (o próprio usuário, logado)", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const usuario = () => ({ id: "u1", nome: "Maria", email: "maria@ufcg.edu.br", senhaHash: gerarHashSenha("senha-antiga"), papelAdmin: false, criadoEm: "", atualizadoEm: "" });
+
+  it("recusa quando a senha atual não confere, sem gravar", async () => {
+    mocks.buscarPorId.mockResolvedValue(usuario());
+    await expect(authService.alterarSenha("u1", "errada", "senha-nova-123")).rejects.toMatchObject({ status: 400 });
+    expect(mocks.atualizar).not.toHaveBeenCalled();
+  });
+
+  it("grava a nova senha quando a atual confere", async () => {
+    mocks.buscarPorId.mockResolvedValue(usuario());
+    await authService.alterarSenha("u1", "senha-antiga", "senha-nova-123");
+    const [id, dados] = mocks.atualizar.mock.calls[0]!;
+    expect(id).toBe("u1");
+    expect(verificarSenha("senha-nova-123", dados.senhaHash)).toBe(true);
+  });
+});
 
 describe("solicitarRedefinicaoSenha", () => {
   beforeEach(() => vi.clearAllMocks());

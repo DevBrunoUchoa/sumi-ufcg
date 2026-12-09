@@ -65,11 +65,11 @@ export function montarSessao(usuario: Usuario | null, eixos: EixoParaConcessoes[
   const comoResponsavel = eixos.filter((eixo) => idsDaLista(eixo.dados.reviewerIds).includes(usuario.id));
 
   if (comoGestor.length > 0) {
-    papeis.push({ code: "AXIS_CONTRIBUTOR", name: "Responsável Técnico do Eixo" });
+    papeis.push({ code: "AXIS_CONTRIBUTOR", name: "Gestor do Eixo" });
     concessoes.push({ permission: PERMISSOES.VIEW_WORK_QUEUE, scope: { type: "global" } });
   }
   if (comoResponsavel.length > 0) {
-    papeis.push({ code: "AXIS_REVIEWER", name: "Gestor do Eixo" });
+    papeis.push({ code: "AXIS_REVIEWER", name: "Responsável Técnico do Eixo" });
     concessoes.push({ permission: PERMISSOES.VIEW_REVIEW_QUEUE, scope: { type: "global" } });
   }
 
@@ -159,6 +159,18 @@ export const authService = {
     if (!resultado) throw new HttpError(400, "Link de redefinição inválido ou expirado — solicite um novo.");
     await usuarioRepository.atualizar(resultado.usuarioId, { senhaHash: gerarHashSenha(novaSenha) });
     await redefinicaoSenhaRepository.marcarUsado(token);
+  },
+
+  /**
+   * Troca da própria senha por quem está logado, conferindo a senha atual.
+   * Pedido da ata sobre os níveis de acesso: sem isto, só o administrador
+   * (tela de Usuários) ou o link por e-mail trocavam a senha.
+   */
+  async alterarSenha(usuarioId: string, senhaAtual: string, novaSenha: string): Promise<void> {
+    const usuario = await usuarioRepository.buscarPorId(usuarioId);
+    if (!usuario) throw new HttpError(401, "Sessão expirada — entre de novo.");
+    if (!verificarSenha(senhaAtual, usuario.senhaHash)) throw new HttpError(400, "A senha atual não confere.");
+    await usuarioRepository.atualizar(usuario.id, { senhaHash: gerarHashSenha(novaSenha) });
   },
 
   /** Usado pelo seed e por uma futura administração de usuários. */

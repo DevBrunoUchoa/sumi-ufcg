@@ -2,16 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { actionProgress, axisFor, axisLabel, controlFactor, currentPeriod, executionProgress, executionStatus, formatDate, formatMetricValue, formatNumber, historyEntry, latestMeasurement, metricAchievement, metricResult, metricStatus, metricTone, normalize, objectiveFor, objectiveLabel, periodLabel, periods, residualRisk, reviewStatusLabel, riskLevel, riskLevelFromScore, riskLevelLabel, riskScore, stageStatusLabel, stageStatusLabels, taskOverdue, uid } from './domain.js';
 import { Badge, Button, Empty, Field, Icon, Input, Modal, Select } from './ui.jsx';
-import { ActionForm, ItemForm, MeasurementForm, PlanForm, ReviewForm, RiskForm, StageForm, StructureForm, TargetsForm, TemplateForm } from './forms.jsx';
+import { ActionForm, ActionResponsiblesForm, ItemForm, MeasurementForm, PlanForm, ReviewForm, RiskForm, StageForm, StructureForm, TargetsForm, TemplateForm } from './forms.jsx';
 import { SessionProvider, useSession } from './auth/context.jsx';
 import { LanguageProvider } from './i18n/context.jsx';
-import { PERMISSIONS, resourceFor } from './auth/permissions.js';
+import { canViewPlan, PERMISSIONS, resourceFor } from './auth/permissions.js';
 import { LoginPage } from './auth/Login.jsx';
-import { ForgotPasswordPage, ResetPasswordPage } from './auth/PasswordReset.jsx';
+import { ChangePasswordPage, ForgotPasswordPage, ResetPasswordPage } from './auth/PasswordReset.jsx';
 import { ForbiddenPage, NotFoundPage, OfflinePage, ServerErrorPage, UnauthorizedPage } from './error-pages.jsx';
 import { Attachments, AttachmentsProvider } from './attachments.jsx';
 import { UsersAdmin } from './UsersAdmin.jsx';
 import { createPlanningClient } from './planning-client.js';
+import { nomesDosResponsaveis, useUsuariosDoSistema } from './usuarios-client.js';
 import { baixarModeloPlanilha, importarPlanilha } from './importacao-client.js';
 import { AxisIcon } from './AxisIcon.jsx';
 import { PdiWorkspace } from './planning/PdiWorkspace.jsx';
@@ -29,9 +30,9 @@ import { loginUrl, safeReturnPath } from './auth/navigation.js';
 import './layout/layout.css';
 import './layout/theme.css';
 
-const KNOWN_TOP_LEVEL_PATHS = ['/inicio', '/planejamentos', '/pendencias', '/validacoes', '/modelos', '/usuarios', '/login', '/sobre', '/ajuda', '/privacidade', '/legislacao', '/resolucoes'];
+const KNOWN_TOP_LEVEL_PATHS = ['/inicio', '/planejamentos', '/pendencias', '/validacoes', '/modelos', '/usuarios', '/alterar-senha', '/login', '/sobre', '/ajuda', '/privacidade', '/legislacao', '/resolucoes'];
 const EMPTY_WORKSPACE = { version: 2, templates: [], plans: [] };
-const PUBLIC_SESSION = { authenticated: false, user: null, roles: [], grants: [] };
+const PUBLIC_SESSION = { authenticated: false, user: null, roles: [], grants: [{ permission: PERMISSIONS.VIEW_PUBLISHED_PLAN, scope: { type: 'global' } }] };
 const isOfflineError = (error) => error instanceof TypeError || error?.name === 'AbortError';
 
 const PAGE_DESCRIPTIONS = {
@@ -44,6 +45,7 @@ const PAGE_DESCRIPTIONS = {
   '/login': 'Acesso à área de trabalho do Sistema Unificado de Monitoramento Institucional.',
   '/esqueci-senha': 'Solicite um link por e-mail para redefinir a senha da sua conta no SUMI.',
   '/redefinir-senha': 'Defina uma nova senha para sua conta no SUMI.',
+  '/alterar-senha': 'Troque a senha da sua conta no SUMI.',
   '/sobre': 'Conheça o SUMI e a consulta pública aos planos institucionais.',
   '/ajuda': 'Orientações de navegação, acesso e acessibilidade do SUMI.',
   '/privacidade': 'Informações sobre sessão e preferências armazenadas pelo SUMI.',
@@ -301,12 +303,12 @@ function App({ auth }) {
   const encodedPlanId = route.path.startsWith('/plano/') ? route.path.split('/')[2] : null;
   let planId;
   try { planId = encodedPlanId ? decodeURIComponent(encodedPlanId) : null; } catch { planId = null; }
-  const visiblePlans = data.plans.filter((plan) => can(PERMISSIONS.VIEW_INTERNAL_PLAN, resourceFor(plan)) || (plan.status === 'published' && can(PERMISSIONS.VIEW_PUBLISHED_PLAN, resourceFor(plan))));
+  const visiblePlans = data.plans.filter((plan) => canViewPlan(session, plan));
   const plan = visiblePlans.find((candidate) => candidate.id === planId);
   const planningContext = plan?.type === 'PDI' ? resolvePlanRoute(plan, route) : null;
   const actor = session.user?.name || session.user?.email || 'Usuário do sistema';
   useEffect(() => {
-    const label = planningContext?.item ? `${planningContext.stage?.title || planningContext.action?.title || planningContext.item.title} · ${plan.shortName}` : planningContext?.objective ? `${planningContext.objective.title} · ${plan.shortName}` : planningContext?.axis ? `${planningContext.axis.name} · ${plan.shortName}` : plan?.shortName || ({ '/inicio': 'Início', '/planejamentos': 'Planejamentos', '/pendencias': 'Minhas pendências', '/validacoes': 'Validações', '/modelos': 'Modelos', '/usuarios': 'Usuários', '/login': 'Entrar', '/esqueci-senha': 'Esqueci minha senha', '/redefinir-senha': 'Redefinir senha', '/sobre': 'Sobre o SUMI', '/ajuda': 'Ajuda', '/privacidade': 'Privacidade', '/legislacao': 'Legislação', '/resolucoes': 'Resoluções' })[route.path] || 'SUMI';
+    const label = planningContext?.item ? `${planningContext.stage?.title || planningContext.action?.title || planningContext.item.title} · ${plan.shortName}` : planningContext?.objective ? `${planningContext.objective.title} · ${plan.shortName}` : planningContext?.axis ? `${planningContext.axis.name} · ${plan.shortName}` : plan?.shortName || ({ '/inicio': 'Início', '/planejamentos': 'Planejamentos', '/pendencias': 'Minhas pendências', '/validacoes': 'Validações', '/modelos': 'Modelos', '/usuarios': 'Usuários', '/login': 'Entrar', '/esqueci-senha': 'Esqueci minha senha', '/redefinir-senha': 'Redefinir senha', '/alterar-senha': 'Alterar senha', '/sobre': 'Sobre o SUMI', '/ajuda': 'Ajuda', '/privacidade': 'Privacidade', '/legislacao': 'Legislação', '/resolucoes': 'Resoluções' })[route.path] || 'SUMI';
     document.title = `SUMI · ${isDashboardRoute(route) ? `Painel de acompanhamento · ${plan?.shortName || 'Plano'}` : label}`;
     setMetaDescription((plan && `${plan.name} — acompanhamento de eixos, iniciativas, indicadores e execução no SUMI.`) || PAGE_DESCRIPTIONS[route.path] || DEFAULT_DESCRIPTION);
   }, [plan?.shortName, plan?.name, planningContext?.axis?.name, planningContext?.objective?.title, planningContext?.item?.title, planningContext?.action?.title, planningContext?.stage?.title, route.path]);
@@ -320,6 +322,7 @@ function App({ auth }) {
   if (can(PERMISSIONS.VIEW_WORK_QUEUE)) links.push({ path: '/pendencias', icon: 'list', text: 'Minhas pendências' });
   if (can(PERMISSIONS.VIEW_REVIEW_QUEUE)) links.push({ path: '/validacoes', icon: 'check', text: 'Validações' });
   if (can(PERMISSIONS.MANAGE_MODEL)) links.push({ path: '/modelos', icon: 'layers', text: 'Modelos de plano' }, { path: '/usuarios', icon: 'user', text: 'Usuários' });
+  if (session.authenticated) links.push({ path: '/alterar-senha', icon: 'user', text: 'Alterar senha' });
   links.push({
     icon: 'info',
     text: 'Institucional',
@@ -346,6 +349,7 @@ function App({ auth }) {
               : route.path === '/validacoes' && can(PERMISSIONS.VIEW_REVIEW_QUEUE) ? <ReviewQueue plans={visiblePlans} can={can} />
                 : route.path === '/modelos' && can(PERMISSIONS.MANAGE_MODEL) ? <Models templates={data.templates} onEdit={(template) => setModal({ type: 'template', template })} onUse={(template) => setModal({ type: 'plan', templateId: template.id })} />
                   : route.path === '/usuarios' && can(PERMISSIONS.MANAGE_MODEL) ? <UsersAdmin currentUserId={session.user?.id} />
+                  : route.path === '/alterar-senha' && session.authenticated ? <ChangePasswordPage />
                     : plan ? <PlanPage key={plan.id} plan={plan} actor={actor} can={can} authenticated={session.authenticated} route={route} onModal={setModal} changeItem={changeItem} onImportPlanilha={importPlanilha} onPublish={setPlanStatus} />
                     // /plano/:id sem correspondência não distingue "não existe" de "existe mas sem acesso" —
                     // o backend já nem devolve planos sem acesso, então tratar como 404 evita confirmar a
@@ -358,8 +362,9 @@ function App({ auth }) {
     {modal?.type === 'plan' && <PlanForm templates={data.templates} initialTemplate={modal.templateId} onClose={close} onSave={(newPlan) => { update((draft) => draft.plans.push(newPlan), 'Planejamento criado.'); close(); navigate(planUrl(newPlan.id)); }} />}
     {modal?.type === 'template' && <TemplateForm template={modal.template} onClose={close} onSave={(template) => { update((draft) => { draft.templates = draft.templates.map((current) => current.id === template.id ? template : current); }, 'Modelo salvo.'); close(); }} />}
     {modal?.type === 'structure' && <StructureForm plan={plan} onClose={close} onSave={(structure) => { update((draft) => { const current = draft.plans.find((candidate) => candidate.id === plan.id); current.axes = structure.axes; current.objectives = structure.objectives; }, 'Estrutura atualizada.'); close(); }} />}
-    {modal?.type === 'item' && plan && <ItemForm plan={plan} item={modal.item} initialAxisId={modal.axisId} initialObjectiveId={modal.objectiveId} actor={actor} onClose={close} onSave={(item) => saveItem(item, plan.id)} />}
-    {modal?.type === 'action' && plan && <ActionForm plan={plan} item={modal.item} onClose={close} onSave={(action) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: [...item.actions, action], history: [...item.history, historyEntry(`Ação adicionada: ${action.title}.`, actor)] }), 'Ação adicionada.'); close(); }} />}
+    {modal?.type === 'item' && plan && <ItemForm plan={plan} item={modal.item} initialAxisId={modal.axisId} initialObjectiveId={modal.objectiveId} allowedAxisIds={modal.item || can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan)) ? undefined : plan.axes.filter((axis) => can(PERMISSIONS.CREATE_ITEM, { planId: plan.id, axisId: axis.id })).map((axis) => axis.id)} actor={actor} onClose={close} onSave={(item) => saveItem(item, plan.id)} />}
+    {modal?.type === 'action' && plan && <ActionForm plan={plan} item={modal.item} canAssign={can(PERMISSIONS.MANAGE_ACTION, resourceFor(plan, modal.item)) || can(PERMISSIONS.ASSIGN_ACTION, resourceFor(plan, modal.item))} onClose={close} onSave={(action) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: [...item.actions, action], history: [...item.history, historyEntry(`Ação adicionada: ${action.title}.`, actor)] }), 'Ação adicionada.'); close(); }} />}
+    {modal?.type === 'actionResponsibles' && plan && <ActionResponsiblesForm action={modal.action} onClose={close} onSave={(responsibleIds, nomes) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, responsibleIds } : action), history: [...item.history, historyEntry(!responsibleIds.length ? `Responsáveis da ação ${modal.action.code} retirados.` : nomes.length ? `Responsáveis da ação ${modal.action.code}: ${nomes.join(', ')}.` : `Responsáveis da ação ${modal.action.code} atualizados.`, actor)] }), 'Responsáveis atualizados.'); close(); }} />}
     {modal?.type === 'stage' && plan && <StageForm plan={plan} stage={modal.stage} onClose={close} onSave={(values) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, tasks: modal.stage ? action.tasks.map((task) => task.id === modal.stage.id ? { ...task, ...values } : task) : [...action.tasks, { id: uid(), ...values, status: 'not_started', justification: '' }] } : action), history: [...item.history, historyEntry(modal.stage ? describeStageChanges(modal.stage, values) : `Etapa adicionada: ${values.title}.`, actor)] }), modal.stage ? 'Etapa atualizada.' : 'Etapa adicionada.'); close(); }} />}
     {modal?.type === 'risk' && plan && <RiskForm plan={plan} item={modal.item} action={modal.action} stage={modal.stage} risk={modal.risk} onClose={close} onSave={(nextRisk) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, risks: modal.risk ? item.risks.map((current) => current.id === nextRisk.id ? nextRisk : current) : [...(item.risks || []), nextRisk], history: [...item.history, historyEntry(`${modal.risk ? 'Risco atualizado' : 'Risco adicionado'}: ${nextRisk.title}.`, actor)] }), modal.risk ? 'Risco atualizado.' : 'Risco adicionado.'); close(); }} />}
     {modal?.type === 'measurement' && plan && <MeasurementForm plan={plan} item={modal.item} year={modal.period} onClose={close} onSave={(entry) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: 'draft', measurements: [...item.measurements, entry], history: [...item.history, historyEntry(`Resultado registrado para ${periodLabel(plan, item, entry.year)}: ${formatMetricValue(item, entry.value)}${item.metric.unit ? ` ${item.metric.unit}` : ''}. ${entry.note}`, actor)] }), 'Resultado registrado.'); close(); navigate(itemUrl(plan, modal.item.id, 'indicadores', entry.year)); }} />}
@@ -486,13 +491,16 @@ function PlanPage(props) {
   if (isDashboardRoute(route)) return plan.type === 'PDI' ? <PlanDashboard {...props} /> : <NotFoundPage onGoHome={() => navigate(planUrl(plan.id))} />;
   if (plan.type !== 'PDI') return <PlanExplorer {...props} />;
   return <PdiWorkspace {...props} actions={({ axis, objective, item }) => {
-    if (item || !can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan))) return null;
+    if (item) return null;
+    const managesPlan = can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan));
     // Publicação, Estrutura e planilha valem para o plano inteiro (a importação
     // acha o eixo pela coluna "Eixo" da própria planilha), então ficam só no
     // hub. Iniciativa pertence a um objetivo de um eixo: só se adiciona dentro
     // dele, com o eixo (e o objetivo, se houver) já escolhidos.
-    if (!axis) return <div className="heading-actions"><PlanPublication plan={plan} onPublish={onPublish} /><Button icon="layers" onClick={() => onModal({ type: 'structure' })}>Estrutura</Button><ImportacaoPlanilha planId={plan.id} onImport={onImportPlanilha} /></div>;
+    if (!axis) return managesPlan && <div className="heading-actions"><PlanPublication plan={plan} onPublish={onPublish} /><Button icon="layers" onClick={() => onModal({ type: 'structure' })}>Estrutura</Button><ImportacaoPlanilha planId={plan.id} onImport={onImportPlanilha} /></div>;
     if (!plan.objectives.some((entry) => entry.axisId === axis.id)) return null;
+    // O Gestor do Eixo também adiciona iniciativa no seu eixo (ata), mas não altera as existentes.
+    if (!managesPlan && !can(PERMISSIONS.CREATE_ITEM, { planId: plan.id, axisId: axis.id })) return null;
     return <div className="heading-actions"><Button variant="primary" icon="plus" onClick={() => onModal({ type: 'item', axisId: axis.id, objectiveId: objective?.id })}>Adicionar {plan.template.labels.item.toLowerCase()}</Button></div>;
   }} renderDetail={(context) => <PlanItemDetail {...props} {...context} />} />;
 }
@@ -526,7 +534,7 @@ function PlanExplorer({ plan, actor, can, route, onModal, changeItem, onImportPl
     : plan.axes;
   const toggle = (key) => setExpanded((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
   const resetFilters = () => { setSearch(''); setOwner(''); setStatus(''); };
-  return <div className="plan-page"><div className="plan-page-heading"><div><a className="back-link" href="#/planejamentos">← Todos os planejamentos</a><div className="title-line"><h1>{plan.shortName} <span>{plan.start}–{plan.end}</span></h1>{!(plan.type === 'PDI' && plan.status === 'published') && <Badge tone={plan.status === 'published' ? 'green' : 'neutral'}>{plan.status === 'published' ? 'Publicado' : 'Rascunho'}</Badge>}</div><p>{plan.name}</p></div>{can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan)) && <div className="heading-actions"><PlanPublication plan={plan} onPublish={onPublish} /><Button icon="layers" onClick={() => onModal({ type: 'structure' })}>Estrutura</Button><ImportacaoPlanilha planId={plan.id} onImport={onImportPlanilha} />{plan.objectives.length > 0 && <Button variant="primary" icon="plus" onClick={() => onModal({ type: 'item' })}>Adicionar {plan.template.labels.item.toLowerCase()}</Button>}</div>}</div>
+  return <div className="plan-page"><div className="plan-page-heading"><div><a className="back-link" href="#/planejamentos">← Todos os planejamentos</a><div className="title-line"><h1>{plan.shortName} <span>{plan.start}–{plan.end}</span></h1>{!(plan.type === 'PDI' && plan.status === 'published') && <Badge tone={plan.status === 'published' ? 'green' : 'neutral'}>{plan.status === 'published' ? 'Publicado' : 'Rascunho'}</Badge>}</div><p>{plan.name}</p></div>{can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan)) && <div className="heading-actions"><PlanPublication plan={plan} onPublish={onPublish} /><Button icon="layers" onClick={() => onModal({ type: 'structure' })}>Estrutura</Button><ImportacaoPlanilha planId={plan.id} onImport={onImportPlanilha} />{plan.objectives.length > 0 && <Button variant="primary" icon="plus" onClick={() => onModal({ type: 'item' })}>Adicionar {plan.template.labels.item.toLowerCase()}</Button>}</div>}{!can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan)) && plan.axes.some((axis) => can(PERMISSIONS.CREATE_ITEM, { planId: plan.id, axisId: axis.id }) && plan.objectives.some((objective) => objective.axisId === axis.id)) && <div className="heading-actions"><Button variant="primary" icon="plus" onClick={() => onModal({ type: 'item' })}>Adicionar {plan.template.labels.item.toLowerCase()}</Button></div>}</div>
     <div className="explorer"><aside className="plan-tree" aria-label="Estrutura do plano"><div className="tree-heading"><h2>Estrutura do plano</h2><span>{plan.items.length} itens</span></div><Input id="input-search-medium" size="medium" type="search" aria-label="Buscar no plano" placeholder="Buscar no plano…" value={search} onChange={(event) => setSearch(event.target.value)} /><div className="tree-filters">
       <Select
         aria-label="Filtrar responsável"
@@ -618,7 +626,7 @@ function ItemDetail({ plan, item, actor, can, view, period, setPeriod, onModal, 
     </nav>}
     {history ? <History item={item} canComment={can(PERMISSIONS.COMMENT_HISTORY, resource)} onComment={(text) => changeItem(plan.id, item.id, (current) => ({ ...current, history: [...current.history, historyEntry(text, actor)] }), 'Observação adicionada.')} /> : <>
       <IndicatorGlance plan={plan} item={item} period={period} onShowDetails={() => document.getElementById(indicatorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-      <div className="section-heading actions-heading"><h3>Ações estratégicas <span>{item.actions.length}</span></h3>{can(PERMISSIONS.MANAGE_ACTION, resource) && <Button icon="plus" onClick={() => onModal({ type: 'action', item })}>Adicionar ação</Button>}</div>
+      <div className="section-heading actions-heading"><h3>Ações estratégicas <span>{item.actions.length}</span></h3>{(can(PERMISSIONS.MANAGE_ACTION, resource) || can(PERMISSIONS.CREATE_ACTION, resource)) && <Button icon="plus" onClick={() => onModal({ type: 'action', item })}>Adicionar ação</Button>}</div>
       {item.actions.length ? <div className="actions-list">{item.actions.map((action) => <ActionOverview key={action.id} plan={plan} item={item} action={action} canViewRisks={can(PERMISSIONS.VIEW_RISK, resource)} />)}</div> : <Empty title="Nenhuma ação cadastrada">As ações desta iniciativa aparecerão aqui.</Empty>}
       <div id={indicatorId} className="section-heading indicator-section-title"><h3>Indicador e metas</h3></div>
       <Indicators key={item.id} item={item} can={can} plan={plan} period={period} setPeriod={setPeriod} onRecord={() => onModal({ type: 'measurement', item, period })} onTargets={() => onModal({ type: 'targets', item })} />
@@ -639,11 +647,12 @@ function IndicatorGlance({ plan, item, period, onShowDetails }) {
 
 function ActionOverview({ plan, item, action, canViewRisks }) {
   const progress = actionProgress(action);
+  const responsaveis = nomesDosResponsaveis(useUsuariosDoSistema(), action.responsibleIds);
   const riskCount = (item.risks || []).filter((risk) => risk.actionId === action.id).length;
   return <article className="action-overview">
     <a className="action-overview-link" href={`#${itemUrl(plan, item.id, 'acao', undefined, action.id)}`}>
       <span className="action-overview-title"><small>Ação {action.code}</small><strong>{action.title}</strong></span>
-      <span className="action-overview-meta">{action.owner && <span>Responsável: {action.owner}</span>}{action.deadline && <span>Prazo: {formatDate(action.deadline)}</span>}<span>{progress.total ? `${progress.done} de ${progress.total} etapas concluídas` : 'Sem etapas ativas'}</span></span>
+      <span className="action-overview-meta">{action.owner && <span>Responsável: {action.owner}</span>}{responsaveis.length > 0 && <span>Pessoas responsáveis: {responsaveis.join(', ')}</span>}{action.deadline && <span>Prazo: {formatDate(action.deadline)}</span>}<span>{progress.total ? `${progress.done} de ${progress.total} etapas concluídas` : 'Sem etapas ativas'}</span></span>
       <Progress {...progress} compact text={`${progress.percent}%`} />
     </a>
     {canViewRisks && <a className="br-button tertiary small action-overview-risks" href={`#${itemUrl(plan, item.id, 'riscos', undefined, action.id)}`} aria-label={`Gerenciamento de riscos da ação ${action.code}: ${riskCount}`}><Icon name="shield" size={14} />Gerenciamento de riscos ({riskCount})</a>}
@@ -651,14 +660,17 @@ function ActionOverview({ plan, item, action, canViewRisks }) {
 }
 
 function ActionDetail({ plan, item, action, actor, can, onModal, changeItem }) {
+  const responsaveis = nomesDosResponsaveis(useUsuariosDoSistema(), action.responsibleIds);
+  const canAssign = can(PERMISSIONS.MANAGE_ACTION, resourceFor(plan, item)) || can(PERMISSIONS.ASSIGN_ACTION, resourceFor(plan, item));
   return <ItemHeader scoped={plan.type === 'PDI'} plan={plan} item={item} actor={actor} can={can} onModal={onModal} changeItem={changeItem} hideDetails>
     <div className="action-detail-heading">
       <div className="action-detail-info">
         <span className="item-code">Ação {action.code}</span>
         {plan.type !== 'PDI' && <h2>{action.title}</h2>}
-        <div className="item-meta"><span>Responsável: <strong>{action.owner}</strong></span><span>Prazo: <strong>{formatDate(action.deadline)}</strong></span></div>
+        <div className="item-meta"><span>Responsável: <strong>{action.owner}</strong></span>{responsaveis.length > 0 && <span>Pessoas responsáveis: <strong>{responsaveis.join(', ')}</strong></span>}<span>Prazo: <strong>{formatDate(action.deadline)}</strong></span></div>
       </div>
       <div className="action-detail-cta">
+        {canAssign && <Button variant="tertiary" icon="user" onClick={() => onModal({ type: 'actionResponsibles', item, action })}>Responsáveis</Button>}
         {can(PERMISSIONS.VIEW_RISK, resourceFor(plan, item)) && <Button variant="tertiary" icon="shield" onClick={() => navigate(itemUrl(plan, item.id, 'riscos', undefined, action.id))}>Gerenciamento de riscos ({item.risks.filter((risk) => risk.actionId === action.id).length})</Button>}
         {(can(PERMISSIONS.MANAGE_ACTION, resourceFor(plan, item)) || can(PERMISSIONS.UPDATE_STAGE, resourceFor(plan, item))) && <Button variant="tertiary" icon="plus" onClick={() => onModal({ type: 'stage', item, action })}>Adicionar etapa</Button>}
       </div>
@@ -784,6 +796,9 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
   const progress = selectedAction ? actionProgress(selectedAction) : executionProgress(item);
   const resource = resourceFor(plan, item);
   const canManageAction = can(PERMISSIONS.MANAGE_ACTION, resource);
+  const canCreateAction = canManageAction || can(PERMISSIONS.CREATE_ACTION, resource);
+  const canAssignAction = canManageAction || can(PERMISSIONS.ASSIGN_ACTION, resource);
+  const usuarios = useUsuariosDoSistema();
   const canUpdateStage = can(PERMISSIONS.UPDATE_STAGE, resource);
   const canAttachStage = canUpdateStage || can(PERMISSIONS.ATTACH_FILE, resource);
   const canViewRisk = can(PERMISSIONS.VIEW_RISK, resource);
@@ -800,7 +815,7 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
     </div>
     {!selectedAction && <div className="section-heading actions-heading">
       <h3>Ações estratégicas <span>{item.actions.length}</span></h3>
-      {canManageAction && <Button icon="plus" onClick={onAdd}>Adicionar ação</Button>}
+      {canCreateAction && <Button icon="plus" onClick={onAdd}>Adicionar ação</Button>}
     </div>}
     {!item.actions.length && <Empty title="Nenhuma ação cadastrada">Adicione uma ação para organizar sua execução.</Empty>}
     <div className="actions-list">
@@ -810,13 +825,14 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
         return <article className="action-card" key={action.id} style={{ '--axis-color': axisFor(plan, item)?.color || '#2f78a5' }}>
           {!selectedAction && <div className="action-header">
             <button className="action-heading" aria-expanded={!closed} onClick={() => toggleAction(action.id)}>
-              <span className="action-name"><span className="action-number">{action.code}</span><span className="action-title">{action.title}</span><small>{action.owner} <span>·</span> Prazo: {formatDate(action.deadline)}</small></span>
+              <span className="action-name"><span className="action-number">{action.code}</span><span className="action-title">{action.title}</span><small>{action.owner} <span>·</span> Prazo: {formatDate(action.deadline)}{action.responsibleIds?.length > 0 && nomesDosResponsaveis(usuarios, action.responsibleIds).length > 0 && <> <span>·</span> Pessoas responsáveis: {nomesDosResponsaveis(usuarios, action.responsibleIds).join(', ')}</>}</small></span>
             </button>
             {(canManageAction || canUpdateStage) && <Button variant="tertiary" icon="plus" className="add-task" onClick={() => onModal({ type: 'stage', item, action })}>Adicionar etapa<span className="sr-only"> em {action.title}</span></Button>}
             <span className="task-count"><span>{state.done} de {state.total} {state.total === 1 ? 'etapa concluída' : 'etapas concluídas'}</span><strong>{state.percent}%</strong></span>
             <Icon name="chevron" size={14} className={!closed ? 'rotated' : ''} />
           </div>}
           {(selectedAction || !closed) && <div className="action-body">
+            {!selectedAction && canAssignAction && <div className="action-responsaveis-row"><Button variant="tertiary" icon="user" onClick={() => onModal({ type: 'actionResponsibles', item, action })}>Responsáveis<span className="sr-only"> de {action.title}</span></Button></div>}
             {action.tasks.map((task) => <StageRow key={task.id} task={task} action={action} actor={actor} canUpdate={canUpdateStage} canAttach={canAttachStage} canManageAction={canManageAction} canViewRisk={canViewRisk} riskCount={(item.risks || []).filter((risk) => risk.actionId === action.id && risk.stage === task.title).length} onViewRisks={() => navigate(itemUrl(plan, item.id, 'riscos', undefined, action.id, task.id))} onChange={onChange} onEdit={() => onModal({ type: 'stage', item, action, stage: task })} itemId={item.id} />)}
             {!action.tasks.length && <p className="hint px-5 pt-3">Esta ação ainda não possui etapas.</p>}
           </div>}

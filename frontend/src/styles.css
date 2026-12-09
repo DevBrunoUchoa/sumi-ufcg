@@ -1319,3 +1319,7 @@ html[data-alto-contraste="true"] .accessibility-toggle[aria-pressed="true"] { co
 .responsaveis-picker { border: 0; padding: 0; margin: 0; min-width: 0; }
 .responsaveis-picker legend { font-weight: var(--font-weight-semi-bold); padding: 0; }
 .responsaveis-picker ul { list-style: none; margin: var(--spacing-scale-base) 0 0; padding: 0; max-height: 240px; overflow-y: auto; display: grid; gap: var(--spacing-scale-half); }
+
+.history-filter { max-width: 360px; margin-bottom: var(--spacing-scale-2x); }
+.action-history { margin-top: var(--spacing-scale-5x); }
+.timeline-meta .timeline-action { font-size: var(--font-size-scale-down-01); }

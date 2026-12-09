@@ -131,4 +131,18 @@ describe("workspaceSchema", () => {
     (workspace.plans[0]!.objectives[0] as { ods?: number[] }).ods = [];
     expect(workspaceSchema.parse(workspace).plans[0]!.objectives[0]!.ods).toEqual([]);
   });
+
+  it("aceita registro de histórico ligado a uma ação e rejeita vínculo que não é um id", () => {
+    const workspace = workspaceValido();
+    const acao = "7f0c9a52-3b1e-4c3a-9d77-2f6f5a1b8c10";
+    (workspace.plans[0]!.items[0] as { history: unknown[] }).history = [
+      { id: "h1", at: "2026-12-01T10:00:00Z", text: "Observação", actor: "Ana", actionId: acao },
+      { id: "h2", at: "2026-12-01T11:00:00Z", text: "Geral", actor: "Ana" },
+    ];
+    const resultado = workspaceSchema.parse(workspace);
+    expect(resultado.plans[0]!.items[0]!.history[0]!.actionId).toBe(acao);
+    expect(resultado.plans[0]!.items[0]!.history[1]!.actionId).toBeUndefined();
+    (workspace.plans[0]!.items[0] as { history: unknown[] }).history = [{ id: "h3", at: "2026-12-01T10:00:00Z", text: "x", actor: "Ana", actionId: "nao-e-uuid" }];
+    expect(workspaceSchema.safeParse(workspace).success).toBe(false);
+  });
 });

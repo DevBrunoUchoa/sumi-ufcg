@@ -364,10 +364,10 @@ function App({ auth }) {
     {modal?.type === 'template' && <TemplateForm template={modal.template} onClose={close} onSave={(template) => { update((draft) => { draft.templates = draft.templates.map((current) => current.id === template.id ? template : current); }, 'Modelo salvo.'); close(); }} />}
     {modal?.type === 'structure' && <StructureForm plan={plan} onClose={close} onSave={(structure) => { update((draft) => { const current = draft.plans.find((candidate) => candidate.id === plan.id); current.axes = structure.axes; current.objectives = structure.objectives; }, 'Estrutura atualizada.'); close(); }} />}
     {modal?.type === 'item' && plan && <ItemForm plan={plan} item={modal.item} initialAxisId={modal.axisId} initialObjectiveId={modal.objectiveId} allowedAxisIds={modal.item || can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan)) ? undefined : plan.axes.filter((axis) => can(PERMISSIONS.CREATE_ITEM, { planId: plan.id, axisId: axis.id })).map((axis) => axis.id)} actor={actor} onClose={close} onSave={(item) => saveItem(item, plan.id)} />}
-    {modal?.type === 'action' && plan && <ActionForm plan={plan} item={modal.item} canAssign={can(PERMISSIONS.MANAGE_ACTION, resourceFor(plan, modal.item)) || can(PERMISSIONS.ASSIGN_ACTION, resourceFor(plan, modal.item))} onClose={close} onSave={(action) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: [...item.actions, action], history: [...item.history, historyEntry(`Ação adicionada: ${action.title}.`, actor)] }), 'Ação adicionada.'); close(); }} />}
-    {modal?.type === 'actionResponsibles' && plan && <ActionResponsiblesForm action={modal.action} onClose={close} onSave={(responsibleIds, nomes) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, responsibleIds } : action), history: [...item.history, historyEntry(!responsibleIds.length ? `Responsáveis da ação ${modal.action.code} retirados.` : nomes.length ? `Responsáveis da ação ${modal.action.code}: ${nomes.join(', ')}.` : `Responsáveis da ação ${modal.action.code} atualizados.`, actor)] }), 'Responsáveis atualizados.'); close(); }} />}
-    {modal?.type === 'stage' && plan && <StageForm plan={plan} stage={modal.stage} onClose={close} onSave={(values) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, tasks: modal.stage ? action.tasks.map((task) => task.id === modal.stage.id ? reconcileStage({ ...task, ...values }) : task) : [...action.tasks, reconcileStage({ id: uid(), ...values, status: 'not_started', justification: '' })] } : action), risks: modal.stage && values.title !== modal.stage.title ? (item.risks || []).map((risk) => risk.actionId === modal.action.id && risk.stage === modal.stage.title ? { ...risk, stage: values.title } : risk) : item.risks, history: [...item.history, historyEntry(modal.stage ? describeStageChanges(modal.stage, values) : `Etapa adicionada: ${values.title}.`, actor)] }), modal.stage ? 'Etapa atualizada.' : 'Etapa adicionada.'); close(); }} />}
-    {modal?.type === 'risk' && plan && <RiskForm plan={plan} item={modal.item} action={modal.action} stage={modal.stage} risk={modal.risk} onClose={close} onSave={(nextRisk) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, risks: modal.risk ? item.risks.map((current) => current.id === nextRisk.id ? nextRisk : current) : [...(item.risks || []), nextRisk], history: [...item.history, historyEntry(`${modal.risk ? 'Risco atualizado' : 'Risco adicionado'}: ${nextRisk.title}.`, actor)] }), modal.risk ? 'Risco atualizado.' : 'Risco adicionado.'); close(); }} />}
+    {modal?.type === 'action' && plan && <ActionForm plan={plan} item={modal.item} canAssign={can(PERMISSIONS.MANAGE_ACTION, resourceFor(plan, modal.item)) || can(PERMISSIONS.ASSIGN_ACTION, resourceFor(plan, modal.item))} onClose={close} onSave={(action) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: [...item.actions, action], history: [...item.history, historyEntry(`Ação adicionada: ${action.title}.`, actor, { actionId: action.id })] }), 'Ação adicionada.'); close(); }} />}
+    {modal?.type === 'actionResponsibles' && plan && <ActionResponsiblesForm action={modal.action} onClose={close} onSave={(responsibleIds, nomes) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, responsibleIds } : action), history: [...item.history, historyEntry(!responsibleIds.length ? `Responsáveis da ação ${modal.action.code} retirados.` : nomes.length ? `Responsáveis da ação ${modal.action.code}: ${nomes.join(', ')}.` : `Responsáveis da ação ${modal.action.code} atualizados.`, actor, { actionId: modal.action.id })] }), 'Responsáveis atualizados.'); close(); }} />}
+    {modal?.type === 'stage' && plan && <StageForm plan={plan} stage={modal.stage} onClose={close} onSave={(values) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, actions: item.actions.map((action) => action.id === modal.action.id ? { ...action, tasks: modal.stage ? action.tasks.map((task) => task.id === modal.stage.id ? reconcileStage({ ...task, ...values }) : task) : [...action.tasks, reconcileStage({ id: uid(), ...values, status: 'not_started', justification: '' })] } : action), risks: modal.stage && values.title !== modal.stage.title ? (item.risks || []).map((risk) => risk.actionId === modal.action.id && risk.stage === modal.stage.title ? { ...risk, stage: values.title } : risk) : item.risks, history: [...item.history, historyEntry(modal.stage ? describeStageChanges(modal.stage, values) : `Etapa adicionada: ${values.title}.`, actor, { actionId: modal.action.id })] }), modal.stage ? 'Etapa atualizada.' : 'Etapa adicionada.'); close(); }} />}
+    {modal?.type === 'risk' && plan && <RiskForm plan={plan} item={modal.item} action={modal.action} stage={modal.stage} risk={modal.risk} onClose={close} onSave={(nextRisk) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: ['submitted', 'validated'].includes(item.reviewStatus) ? 'draft' : item.reviewStatus, risks: modal.risk ? item.risks.map((current) => current.id === nextRisk.id ? nextRisk : current) : [...(item.risks || []), nextRisk], history: [...item.history, historyEntry(`${modal.risk ? 'Risco atualizado' : 'Risco adicionado'}: ${nextRisk.title}.`, actor, { actionId: nextRisk.actionId || modal.action?.id })] }), modal.risk ? 'Risco atualizado.' : 'Risco adicionado.'); close(); }} />}
     {modal?.type === 'measurement' && plan && <MeasurementForm plan={plan} item={modal.item} year={modal.period} onClose={close} onSave={(entry) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: 'draft', measurements: [...item.measurements, entry], history: [...item.history, historyEntry(`Resultado registrado para ${periodLabel(plan, item, entry.year)}: ${formatMetricValue(item, entry.value)}${item.metric.unit ? ` ${item.metric.unit}` : ''}. ${entry.note}`, actor)] }), 'Resultado registrado.'); close(); navigate(itemUrl(plan, modal.item.id, 'indicadores', entry.year)); }} />}
     {modal?.type === 'targets' && plan && <TargetsForm plan={plan} item={modal.item} onClose={close} onSave={(targets) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: 'draft', metric: { ...item.metric, targets }, history: [...item.history, historyEntry(describeTargetChanges(plan, item, targets), actor)] }), 'Metas salvas.'); close(); }} />}
     {modal?.type === 'review' && plan && <ReviewForm item={modal.item} decision={modal.decision} onClose={close} onSave={({ status, note }) => { changeItem(plan.id, modal.item.id, (item) => ({ ...item, reviewStatus: status, reviewNote: note, history: [...item.history, historyEntry(status === 'validated' ? 'Informações validadas.' : `Correção solicitada: ${note}`, actor)] }), status === 'validated' ? 'Informações validadas.' : 'Correção solicitada.'); close(); }} />}
@@ -625,7 +625,7 @@ function ItemDetail({ plan, item, actor, can, view, period, setPeriod, onModal, 
       <a className={history ? '' : 'active'} aria-current={history ? undefined : 'page'} href={`#${itemUrl(plan, item.id)}`}>Visão geral</a>
       <a className={history ? 'active' : ''} aria-current={history ? 'page' : undefined} href={`#${itemUrl(plan, item.id, 'historico')}`}>Histórico</a>
     </nav>}
-    {history ? <History item={item} canComment={can(PERMISSIONS.COMMENT_HISTORY, resource)} onComment={(text) => changeItem(plan.id, item.id, (current) => ({ ...current, history: [...current.history, historyEntry(text, actor)] }), 'Observação adicionada.')} /> : <>
+    {history ? <History plan={plan} item={item} canComment={can(PERMISSIONS.COMMENT_HISTORY, resource)} onComment={(text, linkedAction) => changeItem(plan.id, item.id, (current) => ({ ...current, history: [...current.history, historyEntry(text, actor, linkedAction ? { actionId: linkedAction } : {})] }), 'Observação adicionada.')} /> : <>
       <IndicatorGlance plan={plan} item={item} period={period} onShowDetails={() => document.getElementById(indicatorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
       <div className="section-heading actions-heading"><h3>Ações estratégicas <span>{item.actions.length}</span></h3>{(can(PERMISSIONS.MANAGE_ACTION, resource) || can(PERMISSIONS.CREATE_ACTION, resource)) && <Button icon="plus" onClick={() => onModal({ type: 'action', item })}>Adicionar ação</Button>}</div>
       {item.actions.length ? <div className="actions-list">{item.actions.map((action) => <ActionOverview key={action.id} plan={plan} item={item} action={action} canViewRisks={can(PERMISSIONS.VIEW_RISK, resource)} />)}</div> : <Empty title="Nenhuma ação cadastrada">As ações desta iniciativa aparecerão aqui.</Empty>}
@@ -677,6 +677,7 @@ function ActionDetail({ plan, item, action, actor, can, onModal, changeItem }) {
       </div>
     </div>
     <Actions item={item} action={action} actor={actor} can={can} plan={plan} onAdd={() => onModal({ type: 'action', item })} onModal={onModal} onChange={(change, message) => changeItem(plan.id, item.id, (current) => ({ ...change(current), reviewStatus: ['submitted', 'validated'].includes(current.reviewStatus) ? 'draft' : current.reviewStatus }), message)} />
+    {can(PERMISSIONS.VIEW_HISTORY, resourceFor(plan, item)) && <section className="action-history" aria-label="Histórico da ação"><History plan={plan} item={item} actionId={action.id} canComment={can(PERMISSIONS.COMMENT_HISTORY, resourceFor(plan, item))} onComment={(text) => changeItem(plan.id, item.id, (current) => ({ ...current, history: [...current.history, historyEntry(text, actor, { actionId: action.id })] }), 'Observação adicionada.')} /></section>}
     <footer className="source-note"><Icon name="info" size={13} />{item.source}</footer>
   </ItemHeader>;
 }
@@ -692,7 +693,7 @@ function ActionRiskDetail({ plan, item, action, stage, actor, can, onModal, chan
       </div>
       {stage && <div className="risk-detail-deadline">Prazo: <strong>{formatDate(stage.deadline)}</strong></div>}
     </div>
-    <Risks key={`${action.id}:${stage?.id || 'all'}`} onBack={<Button className="back-link" onClick={() => navigate(planUrl(plan.id, item.id, 'acao', undefined, action.id))}>← Voltar à ação</Button>} plan={plan} item={item} action={action} stage={stage} canEdit={can(PERMISSIONS.MANAGE_RISK, resource)} onAdd={() => onModal({ type: 'risk', item, action, stage })} onEdit={(risk) => onModal({ type: 'risk', item, action, stage, risk })} onDelete={(risk) => changeItem(plan.id, item.id, (current) => ({ ...current, reviewStatus: ['submitted', 'validated'].includes(current.reviewStatus) ? 'draft' : current.reviewStatus, risks: (current.risks || []).filter((entry) => entry.id !== risk.id), history: [...current.history, historyEntry(`Risco removido: ${risk.title}.`, actor)] }), 'Risco removido.')} />
+    <Risks key={`${action.id}:${stage?.id || 'all'}`} onBack={<Button className="back-link" onClick={() => navigate(planUrl(plan.id, item.id, 'acao', undefined, action.id))}>← Voltar à ação</Button>} plan={plan} item={item} action={action} stage={stage} canEdit={can(PERMISSIONS.MANAGE_RISK, resource)} onAdd={() => onModal({ type: 'risk', item, action, stage })} onEdit={(risk) => onModal({ type: 'risk', item, action, stage, risk })} onDelete={(risk) => changeItem(plan.id, item.id, (current) => ({ ...current, reviewStatus: ['submitted', 'validated'].includes(current.reviewStatus) ? 'draft' : current.reviewStatus, risks: (current.risks || []).filter((entry) => entry.id !== risk.id), history: [...current.history, historyEntry(`Risco removido: ${risk.title}.`, actor, { actionId: risk.actionId })] }), 'Risco removido.')} />
     <footer className="source-note"><Icon name="info" size={13} />{item.source}</footer>
   </ItemHeader>;
 }
@@ -719,7 +720,7 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
     }
     cancelJustification();
     if (status === task.status) return;
-    onChange((current) => ({ ...current, actions: current.actions.map((candidate) => candidate.id === action.id ? { ...candidate, tasks: candidate.tasks.map((stage) => stage.id === task.id ? { ...stage, status, progress: status === 'completed' ? 100 : stage.progress >= 100 ? 0 : stage.progress } : stage) } : candidate), history: [...current.history, historyEntry(`Etapa “${task.title}” alterada para ${stageStatusLabel(status)}.`, actor)] }), 'Situação da etapa atualizada.');
+    onChange((current) => ({ ...current, actions: current.actions.map((candidate) => candidate.id === action.id ? { ...candidate, tasks: candidate.tasks.map((stage) => stage.id === task.id ? { ...stage, status, progress: status === 'completed' ? 100 : stage.progress >= 100 ? 0 : stage.progress } : stage) } : candidate), history: [...current.history, historyEntry(`Etapa “${task.title}” alterada para ${stageStatusLabel(status)}.`, actor, { actionId: action.id })] }), 'Situação da etapa atualizada.');
   };
   const saveJustification = (event) => {
     event.preventDefault();
@@ -728,7 +729,7 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
     onChange((current) => ({
       ...current,
       actions: current.actions.map((candidate) => candidate.id === action.id ? { ...candidate, tasks: candidate.tasks.map((stage) => stage.id === task.id ? { ...stage, status: pendingStatus || stage.status, justification: note } : stage) } : candidate),
-      history: [...current.history, historyEntry(pendingStatus ? `Etapa “${task.title}” cancelada. Justificativa: ${note}` : `Justificativa registrada para a etapa “${task.title}”.`, actor)],
+      history: [...current.history, historyEntry(pendingStatus ? `Etapa “${task.title}” cancelada. Justificativa: ${note}` : `Justificativa registrada para a etapa “${task.title}”.`, actor, { actionId: action.id })],
     }), pendingStatus ? 'Etapa cancelada com justificativa.' : 'Justificativa salva.');
     setPendingStatus(null);
     setJustifying(false);
@@ -745,7 +746,7 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
       ...current,
       actions: current.actions.map((candidate) => candidate.id === action.id ? { ...candidate, tasks: candidate.tasks.filter((stage) => stage.id !== task.id) } : candidate),
       risks: (current.risks || []).filter((risk) => !(risk.actionId === action.id && risk.stage === task.title)),
-      history: [...current.history, historyEntry(`Etapa removida: ${task.title}${riskCount ? ` (e ${riskCount} risco${riskCount === 1 ? '' : 's'} vinculado${riskCount === 1 ? '' : 's'})` : ''}.`, actor)],
+      history: [...current.history, historyEntry(`Etapa removida: ${task.title}${riskCount ? ` (e ${riskCount} risco${riskCount === 1 ? '' : 's'} vinculado${riskCount === 1 ? '' : 's'})` : ''}.`, actor, { actionId: action.id })],
     }), 'Etapa removida.');
     setConfirmingRemoval(false);
   };
@@ -1146,11 +1147,36 @@ function RiskDetails({ plan, entry, item }) {
   );
 }
 
-function History({ item, canComment, onComment }) {
+// O histórico é gravado por iniciativa, mas cada registro pode apontar para a
+// ação a que se refere (actionId): é assim que a página da ação mostra só o
+// que aconteceu nela, e a aba Histórico da iniciativa filtra por ação.
+// Registros sem ação (ou de ação já removida) ficam como "geral".
+function History({ plan, item, canComment, onComment, actionId }) {
   const [comment, setComment] = useState('');
+  const [commentAction, setCommentAction] = useState('');
+  const [filter, setFilter] = useState('all');
   const [error, setError] = useState('');
-  const submit = (event) => { event.preventDefault(); if (!comment.trim()) return setError('Escreva uma observação.'); onComment(comment.trim()); setComment(''); setError(''); };
-  return <><div className="section-heading"><div><h3>Histórico do acompanhamento</h3><p className="hint">Atualizações, resultados, validações e observações.</p></div><Badge>{item.history.length} registros</Badge></div>{canComment && <form className="comment-form" onSubmit={submit}><Field label="Adicionar observação"><textarea rows="2" required maxLength={400} placeholder="Registre um contexto ou encaminhamento…" value={comment} onChange={(event) => setComment(event.target.value)} /></Field>{error && <p role="alert" className="form-error">{error}</p>}<Button type="submit">Salvar observação</Button></form>}<div className="timeline">{[...item.history].reverse().map((entry) => <article key={entry.id}><span className="timeline-dot" /><div className="timeline-meta"><strong>{entry.actor}</strong><time>{formatDate(entry.at)}</time></div><p>{entry.text}</p></article>)}</div></>;
+  const scoped = Boolean(actionId);
+  const actionsById = new Map(item.actions.map((entry) => [entry.id, entry]));
+  const scopedAction = scoped ? actionsById.get(actionId) : null;
+  const matches = (entry) => scoped ? entry.actionId === actionId : filter === 'all' || (filter === 'general' ? !actionsById.has(entry.actionId) : entry.actionId === filter);
+  const visible = item.history.filter(matches);
+  const submit = (event) => { event.preventDefault(); if (!comment.trim()) return setError('Escreva uma observação.'); onComment(comment.trim(), scoped ? actionId : commentAction || undefined); setComment(''); setError(''); };
+  const actionOptions = item.actions.map((entry) => ({ value: entry.id, label: `Ação ${entry.code} · ${entry.title}` }));
+  return <>
+    <div className="section-heading"><div><h3>{scoped ? `Histórico da ação${scopedAction ? ` ${scopedAction.code}` : ''}` : 'Histórico do acompanhamento'}</h3><p className="hint">{scoped ? 'Atualizações e observações desta ação e de suas etapas e riscos.' : 'Atualizações, resultados, validações e observações.'}</p></div><Badge>{visible.length} registro{visible.length === 1 ? '' : 's'}</Badge></div>
+    {!scoped && item.actions.length > 0 && <div className="history-filter"><Select label="Filtrar por ação" value={filter} onChange={(event) => setFilter(event.target.value)} options={[{ value: 'all', label: 'Todos os registros' }, { value: 'general', label: 'Geral da iniciativa' }, ...actionOptions]} /></div>}
+    {canComment && <form className="comment-form" onSubmit={submit}>
+      <Field label="Adicionar observação"><textarea rows="2" required maxLength={400} placeholder="Registre um contexto ou encaminhamento…" value={comment} onChange={(event) => setComment(event.target.value)} /></Field>
+      {!scoped && item.actions.length > 0 && <Select label="Vincular a" value={commentAction} onChange={(event) => setCommentAction(event.target.value)} options={[{ value: '', label: 'Geral da iniciativa' }, ...actionOptions]} />}
+      {error && <p role="alert" className="form-error">{error}</p>}
+      <Button type="submit">Salvar observação</Button>
+    </form>}
+    <div className="timeline">
+      {!visible.length && <p className="hint">{scoped ? 'Ainda não há registros para esta ação.' : 'Nenhum registro neste filtro.'}</p>}
+      {[...visible].reverse().map((entry) => { const linked = !scoped && actionsById.get(entry.actionId); return <article key={entry.id}><span className="timeline-dot" /><div className="timeline-meta"><strong>{entry.actor}</strong><time>{formatDate(entry.at)}</time>{linked && <a className="timeline-action" href={`#${itemUrl(plan, item.id, 'acao', undefined, linked.id)}`}>Ação {linked.code}</a>}</div><p>{entry.text}</p></article>; })}
+    </div>
+  </>;
 }
 
 createRoot(document.getElementById('root')).render(<ErrorBoundary><LanguageProvider><SessionProvider><AppGate /></SessionProvider></LanguageProvider></ErrorBoundary>);

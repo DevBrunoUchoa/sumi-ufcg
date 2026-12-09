@@ -15,6 +15,9 @@ import {
   periods,
   riskLevel,
   riskLevelLabel,
+  reconcileStage,
+  stageProgress,
+  tasksPercent,
   taskOverdue,
   taskProgress,
   validateRange,
@@ -204,4 +207,24 @@ test('sessão segue o contrato e mantém consulta pública no 401', () => {
   assert.throws(() => normalizeSession({ authenticated: true, user: { id: '1', name: '' }, roles: [], grants: [] }));
   assert.throws(() => normalizeSession({ authenticated: true, user: { id: '1', name: 'Pessoa' }, roles: [], grants: [{ permission: PERMISSIONS.RECORD_RESULT, scope: { type: 'axis', planId: 'pdi' } }] }));
   assert.throws(() => normalizeSession({ authenticated: true, user: { id: '1', name: 'Pessoa' }, roles: [], grants: [{ permission: PERMISSIONS.RECORD_RESULT, scope: { type: 'global' } }] }));
+});
+
+test('execução considera o percentual das etapas em andamento, concluída vale 100 e cancelada fica fora', () => {
+  const tasks = [{ status: 'completed', progress: 0 }, { status: 'in_progress', progress: 50 }, { status: 'not_started', progress: 0 }, { status: 'cancelled', progress: 80 }];
+  assert.equal(stageProgress(tasks[0]), 100);
+  assert.equal(stageProgress(tasks[1]), 50);
+  assert.equal(stageProgress(tasks[3]), null);
+  assert.equal(tasksPercent(tasks), 50);
+  assert.equal(tasksPercent([{ status: 'in_progress', progress: 33 }, { status: 'in_progress' }], 1), 16.5);
+  assert.equal(tasksPercent([]), 0);
+  assert.equal(actionProgress({ tasks }).percent, 50);
+  assert.equal(actionProgress({ tasks }).done, 1);
+});
+
+test('percentual e situação da etapa ficam coerentes', () => {
+  assert.equal(reconcileStage({ status: 'in_progress', progress: 100 }).status, 'completed');
+  assert.equal(reconcileStage({ status: 'completed', progress: 40 }).status, 'in_progress');
+  assert.equal(reconcileStage({ status: 'not_started', progress: 10 }).status, 'in_progress');
+  assert.equal(reconcileStage({ status: 'not_started', progress: 0 }).status, 'not_started');
+  assert.equal(reconcileStage({ status: 'cancelled', progress: 60 }).status, 'cancelled');
 });

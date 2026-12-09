@@ -204,6 +204,8 @@ export async function montarWorkspace(sessao: SessaoUsuario): Promise<Workspace>
                 deadline: String(etapa.prazo ?? ""),
                 justification: String(etapa.justificativa ?? ""),
                 partners: String(etapa.parceiros ?? ""),
+                progress: Number(etapa.percentual ?? 0),
+                notes: String(etapa.observacoes ?? ""),
               })),
             })),
             history: acessoInterno
@@ -695,7 +697,7 @@ async function salvarItem(
       // parceiros — a ata confirma que as permissões de edição de etapa do
       // Gestor estão adequadas. Remover etapa continua exigindo action.manage.
       if (etapaAntiga.titulo !== task.title) statusEtapaMudou = true;
-      if (etapaAntiga.situacao !== task.status || etapaAntiga.justificativa !== task.justification || etapaAntiga.parceiros !== task.partners) {
+      if (etapaAntiga.situacao !== task.status || etapaAntiga.justificativa !== task.justification || etapaAntiga.parceiros !== task.partners || Number(etapaAntiga.percentual ?? 0) !== task.progress || String(etapaAntiga.observacoes ?? "") !== task.notes) {
         statusEtapaMudou = true;
       }
     }
@@ -878,6 +880,8 @@ async function salvarItem(
         prazo: task.deadline || null,
         justificativa: task.justification,
         parceiros: task.partners,
+        percentual: Math.round(task.progress),
+        observacoes: task.notes,
         ordem: actionIndex * 1000 + taskIndex,
       })),
     ),

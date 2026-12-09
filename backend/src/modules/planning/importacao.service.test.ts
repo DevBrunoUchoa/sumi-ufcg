@@ -92,7 +92,7 @@ describe("descreverAtualizacao", () => {
       owner: "",
       responsibleIds: [],
       deadline: "",
-      tasks: Array.from({ length: etapas }, (_, i) => ({ id: `${code}-${i}`, title: "Etapa", status: "not_started" as const, deadline: "", justification: "", partners: "" })),
+      tasks: Array.from({ length: etapas }, (_, i) => ({ id: `${code}-${i}`, title: "Etapa", status: "not_started" as const, deadline: "", justification: "", partners: "", progress: 0, notes: "" })),
     });
     const antes = itemBase({ actions: [acao("8.1.1.1", 2)] });
     const depois = itemBase({ actions: [acao("8.1.1.1", 3), acao("8.1.1.2", 1)] });
@@ -132,7 +132,7 @@ function planoBase(overrides: Partial<Plan> = {}): Plan {
 
 describe("exportarPlanoXlsx", () => {
   it("gera as duas abas com uma linha por etapa e uma por risco", async () => {
-    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", responsibleIds: [], deadline: "", tasks: [{ id: "e1", title: "Etapa 1", status: "completed", deadline: "", justification: "", partners: "" }, { id: "e2", title: "Etapa 2", status: "not_started", deadline: "", justification: "", partners: "" }] }], risks: [{ id: "r1", actionId: "ac1", stage: "Etapa 1", title: "Risco de teste", probability: 3, impact: 3, owner: "", strategicRisk: "", cause: "", consequence: "", category: "", controls: "", controlType: "", maturity: "", response: "", treatment: "", treatmentOwner: "", deadline: "", execution: 0, situation: "", review: "", status: "" }] })] });
+    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", responsibleIds: [], deadline: "", tasks: [{ id: "e1", title: "Etapa 1", status: "completed", deadline: "", justification: "", partners: "", progress: 100, notes: "" }, { id: "e2", title: "Etapa 2", status: "not_started", deadline: "", justification: "", partners: "", progress: 0, notes: "" }] }], risks: [{ id: "r1", actionId: "ac1", stage: "Etapa 1", title: "Risco de teste", probability: 3, impact: 3, owner: "", strategicRisk: "", cause: "", consequence: "", category: "", controls: "", controlType: "", maturity: "", response: "", treatment: "", treatmentOwner: "", deadline: "", execution: 0, situation: "", review: "", status: "" }] })] });
 
     const buffer = await exportarPlanoXlsx(plano);
     const workbook = new ExcelJS.Workbook();

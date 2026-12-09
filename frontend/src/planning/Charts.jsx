@@ -12,7 +12,7 @@ export function ExecutionChart({ title, description, rows, summary, headingLevel
   const id = useId();
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return <section className="br-card planning-chart" aria-labelledby={id}><div className="card-content"><Heading id={id}>{title}</Heading>
-    {summary && <div className="chart-scope-summary">{summary.total ? <><strong>{percentLabel(summary.percent)} concluído</strong><span>{summary.done} de {summary.total} etapas ativas concluídas</span></> : <span>Sem etapas ativas</span>}</div>}
+    {summary && <div className="chart-scope-summary">{summary.total ? <><strong>{percentLabel(summary.percent)} de evolução</strong><span>{summary.done} de {summary.total} etapas ativas concluídas</span></> : <span>Sem etapas ativas</span>}</div>}
     <details className="chart-method"><summary>Como este cálculo funciona</summary><p className="hint">{description}</p></details>
     {rows.length ? <><div className="chart-scale" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div><div className="chart-comparison" tabIndex={rows.length > 6 ? 0 : undefined} role={rows.length > 6 ? 'region' : undefined} aria-label={rows.length > 6 ? title : undefined}>{rows.map((row) => <div className="chart-row" key={row.id}>
       <div className="chart-row-label">{row.url ? <a href={`#${row.url}`}>{row.label}</a> : <span>{row.label}</span>}<small>{row.execution.total ? `${row.execution.done} de ${row.execution.total} etapas ativas concluídas` : 'Sem etapas ativas'}</small></div>

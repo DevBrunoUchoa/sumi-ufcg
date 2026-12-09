@@ -82,6 +82,9 @@ export interface Stage {
   deadline: string;
   justification: string;
   partners: string;
+  /** Evolução da etapa, de 0 a 100. Etapa concluída conta como 100, qualquer que seja o valor guardado. */
+  progress: number;
+  notes: string;
 }
 
 export interface ActionItem {

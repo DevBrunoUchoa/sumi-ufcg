@@ -365,8 +365,9 @@ export function StageForm({ plan, stage, onClose, onSave }) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     if (!values.title.trim()) return setError('Informe o nome da etapa.');
-    if (!values.deadline) return setError('Informe o prazo da etapa.');
-    onSave({ title: values.title.trim(), partners: values.partners.trim(), deadline: values.deadline });
+    const progress = values.progress === '' ? 0 : Number(values.progress);
+    if (!Number.isFinite(progress) || progress < 0 || progress > 100) return setError('A evolução deve ficar entre 0 e 100%.');
+    onSave({ title: values.title.trim(), partners: values.partners.trim(), deadline: values.deadline || '', progress: Math.round(progress), notes: values.notes.trim() });
   }
 
   return <Modal title={stage ? 'Editar etapa' : 'Adicionar etapa'} onClose={onClose}>
@@ -374,7 +375,9 @@ export function StageForm({ plan, stage, onClose, onSave }) {
       <div className="form-body">
         <Field label="Nome da etapa"><Input name="title" required maxLength={180} data-initial-focus="true" defaultValue={stage?.title || ''} placeholder="Descreva a etapa…" /></Field>
         <Field label="Parceiros"><Input name="partners" maxLength={150} defaultValue={stage?.partners || ''} placeholder="Parceiros (opcional)" /></Field>
-        <Field label="Prazo"><DatePicker name="deadline" min={`${plan.start}-01-01`} max={`${plan.end}-12-31`} required placeholder="Selecione o prazo" aria-label="Prazo da etapa" value={deadline} onChange={setDeadline} /></Field>
+        <Field label="Prazo (opcional)"><DatePicker name="deadline" min={`${plan.start}-01-01`} max={`${plan.end}-12-31`} placeholder="Selecione o prazo" aria-label="Prazo da etapa" value={deadline} onChange={setDeadline} /></Field>
+        <Field label="Evolução da etapa (%)" help="De 0 a 100. Com 100% a etapa passa a concluída; a execução da ação e da iniciativa soma esse andamento."><Input name="progress" type="number" min="0" max="100" step="1" defaultValue={stage?.status === 'completed' ? 100 : stage?.progress ?? 0} /></Field>
+        <Field label="Observações"><Textarea name="notes" rows="3" maxLength={1000} defaultValue={stage?.notes || ''} placeholder="Contexto do andamento, pendências, próximos passos…" /></Field>
       </div>
       <FormEnd onClose={onClose} submit={stage ? 'Salvar alterações' : 'Adicionar'} error={error} />
     </form>

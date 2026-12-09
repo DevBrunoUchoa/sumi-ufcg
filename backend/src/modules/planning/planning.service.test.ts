@@ -388,7 +388,7 @@ describe("salvarWorkspace — Gestor adiciona iniciativas e ações e atribui re
 
   it("o Gestor renomeia uma etapa existente só com stage.update", async () => {
     (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: "e1", acao_id: "1", titulo: "Etapa", situacao: "not_started", prazo: null, justificativa: "", parceiros: "", ordem: 0 }]);
-    const comEtapa = (titulo: string) => ({ ...acao("1", "Ação existente"), tasks: [{ id: "e1", title: titulo, status: "not_started" as const, deadline: "", justification: "", partners: "" }] });
+    const comEtapa = (titulo: string) => ({ ...acao("1", "Ação existente"), tasks: [{ id: "e1", title: titulo, status: "not_started" as const, deadline: "", justification: "", partners: "", progress: 0, notes: "" }] });
     await expect(salvarWorkspace(gestor(), workspaceCom([item([comEtapa("Etapa renomeada")])]))).resolves.toBeUndefined();
     (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   });

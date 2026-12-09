@@ -59,16 +59,16 @@ export function periodoAtual(plano: Pick<Plan, "start" | "end">): number {
 }
 
 /**
- * Cobertura de execução do eixo: proporção de etapas ativas (não
- * canceladas) concluídas entre todas as iniciativas do eixo — mesma
+ * Cobertura de execução do eixo: média da evolução das etapas ativas
+ * (não canceladas; concluída vale 100) entre todas as iniciativas do eixo — mesma
  * métrica de "Execução das etapas" já usada em outras telas (não é
  * atingimento de meta/indicador).
  */
 export function coberturaExecucao(itensDoEixo: Plan["items"]): number {
   const etapas = itensDoEixo.flatMap((item) => item.actions.flatMap((acao) => acao.tasks)).filter((etapa) => etapa.status !== "cancelled");
   if (etapas.length === 0) return 0;
-  const concluidas = etapas.filter((etapa) => etapa.status === "completed").length;
-  return Math.round((concluidas / etapas.length) * 100);
+  const soma = etapas.reduce((total, etapa) => total + (etapa.status === "completed" ? 100 : etapa.progress), 0);
+  return Math.round(soma / etapas.length);
 }
 
 export const eixoVersoesService = {

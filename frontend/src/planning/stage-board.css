@@ -1,0 +1,21 @@
+.stage-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--spacing-scale-2x); align-items: start; }
+.board-column { background: var(--surface-soft); border: 1px solid var(--border-soft); border-radius: 6px; padding: var(--spacing-scale-2x); min-height: 140px; }
+.board-column.over { outline: 2px dashed var(--primary); outline-offset: -2px; }
+.board-column > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--spacing-scale-2x); }
+.board-column > header h4 { font-size: var(--font-size-scale-base); font-weight: var(--font-weight-semi-bold); margin: 0; }
+.board-column > header span { font-size: var(--font-size-scale-base); color: var(--text-muted); }
+.board-cards { display: grid; gap: var(--spacing-scale-base); }
+.board-card { display: grid; gap: var(--spacing-scale-half); background: var(--surface); border: 1px solid var(--border-soft); border-radius: 4px; padding: var(--spacing-scale-2x); cursor: grab; }
+.board-card.overdue { border-left: 4px solid var(--danger); }
+.board-card.dragging { opacity: .5; }
+.board-card strong { font-size: var(--font-size-scale-base); line-height: var(--font-line-height-medium); overflow-wrap: anywhere; }
+.board-card small { font-size: var(--font-size-scale-down-01); color: var(--text-muted); }
+.board-notes { overflow-wrap: anywhere; }
+.board-progress { display: flex; align-items: center; gap: var(--spacing-scale-base); }
+.board-progress-track { flex: 1; height: 6px; background: var(--surface-soft); border: 1px solid var(--border-soft); border-radius: 3px; overflow: hidden; }
+.board-progress-track > span { display: block; height: 100%; background: var(--chart-blue, var(--primary)); }
+.board-card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-scale-base); margin-top: var(--spacing-scale-base); }
+.board-card-actions select { max-width: 100%; font-size: var(--font-size-scale-down-01); padding: 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: inherit; }
+.board-empty { margin: 0; text-align: center; }
+.stage-view-toggle { display: flex; gap: var(--spacing-scale-base); margin: var(--spacing-scale-2x) 0; }
+html[data-alto-contraste="true"] .board-column, html[data-alto-contraste="true"] .board-card { border-color: #000; }

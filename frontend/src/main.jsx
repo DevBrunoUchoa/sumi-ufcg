@@ -16,6 +16,7 @@ import { nomesDosResponsaveis, useUsuariosDoSistema } from './usuarios-client.js
 import { baixarModeloPlanilha, importarPlanilha } from './importacao-client.js';
 import { AxisIcon } from './AxisIcon.jsx';
 import { PdiWorkspace } from './planning/PdiWorkspace.jsx';
+import { StageBoard } from './planning/StageBoard.jsx';
 import { PlanDashboard } from './planning/PlanDashboard.jsx';
 import { MetricTrend } from './planning/Charts.jsx';
 import { isDashboardRoute, itemUrl, planUrl, resolvePlanRoute } from './planning/navigation.js';
@@ -75,6 +76,8 @@ const ALTO_CONTRASTE_KEY = 'sumi.ui.alto-contraste';
 const DARK_MODE_KEY = 'sumi.ui.dark-mode';
 const VLIBRAS_KEY = 'sumi.ui.vlibras';
 const ONBOARDING_KEY = 'sumi.ui.onboarding-dispensado';
+const STAGE_VIEW_KEY = 'sumi.ui.etapas-visao';
+const readStageView = () => { try { return localStorage.getItem(STAGE_VIEW_KEY) === 'board' ? 'board' : 'list'; } catch { return 'list'; } };
 const navigate = (path) => { window.location.hash = path; };
 const readRoute = () => { const [path, query] = (window.location.hash.slice(1) || '/inicio').split('?'); return { path, query: new URLSearchParams(query) }; };
 const statusTone = (status) => status === 'Concluída' || status === 'Meta atingida' || status === 'Validado' ? 'green' : status === 'Em andamento' || status === 'Aguardando validação' ? 'blue' : status === 'Correção solicitada' ? 'attention' : 'neutral';
@@ -798,6 +801,8 @@ function StageRow({ task, action, actor, canUpdate, canAttach, canManageAction, 
 
 function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModal, onChange }) {
   const [expanded, setExpanded] = useState(selectedAction ? [selectedAction.id] : []);
+  const [stageView, setStageView] = useState(readStageView);
+  const chooseStageView = (view) => { setStageView(view); try { localStorage.setItem(STAGE_VIEW_KEY, view); } catch { /* armazenamento indisponível */ } };
   const progress = selectedAction ? actionProgress(selectedAction) : executionProgress(item);
   const resource = resourceFor(plan, item);
   const canManageAction = can(PERMISSIONS.MANAGE_ACTION, resource);
@@ -808,6 +813,14 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
   const canAttachStage = canUpdateStage || can(PERMISSIONS.ATTACH_FILE, resource);
   const canViewRisk = can(PERMISSIONS.VIEW_RISK, resource);
   const toggleAction = (actionId) => setExpanded((current) => current.includes(actionId) ? current.filter((id) => id !== actionId) : [...current, actionId]);
+  // Mover no quadro faz o mesmo que trocar a situação na lista: concluir leva
+  // a evolução a 100%, sair de 100% volta a 0, e o registro vai pro histórico
+  // da ação.
+  const moveStage = (action, task, status, justification) => onChange((current) => ({
+    ...current,
+    actions: current.actions.map((candidate) => candidate.id === action.id ? { ...candidate, tasks: candidate.tasks.map((stage) => stage.id === task.id ? { ...stage, status, progress: status === 'completed' ? 100 : stage.progress >= 100 ? 0 : stage.progress, ...(justification ? { justification } : {}) } : stage) } : candidate),
+    history: [...current.history, historyEntry(status === 'cancelled' ? `Etapa “${task.title}” cancelada. Justificativa: ${justification}` : `Etapa “${task.title}” alterada para ${stageStatusLabel(status)}.`, actor, { actionId: action.id })],
+  }), status === 'cancelled' ? 'Etapa cancelada com justificativa.' : 'Situação da etapa atualizada.');
 
   return <>
     <div className="execution-summary" style={{ '--axis-color': axisFor(plan, item)?.color || '#2f78a5' }}>
@@ -823,6 +836,10 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
       {canCreateAction && <Button icon="plus" onClick={onAdd}>Adicionar ação</Button>}
     </div>}
     {!item.actions.length && <Empty title="Nenhuma ação cadastrada">Adicione uma ação para organizar sua execução.</Empty>}
+    {selectedAction && <div className="stage-view-toggle" role="group" aria-label="Visualização das etapas">
+      <Button variant={stageView === 'list' ? 'primary' : 'secondary'} aria-pressed={stageView === 'list'} onClick={() => chooseStageView('list')}>Lista</Button>
+      <Button variant={stageView === 'board' ? 'primary' : 'secondary'} aria-pressed={stageView === 'board'} onClick={() => chooseStageView('board')}>Quadro (Kanban)</Button>
+    </div>}
     <div className="actions-list">
       {(selectedAction ? [selectedAction] : item.actions).map((action) => {
         const state = actionProgress(action);
@@ -838,7 +855,7 @@ function Actions({ item, action: selectedAction, actor, can, plan, onAdd, onModa
           </div>}
           {(selectedAction || !closed) && <div className="action-body">
             {!selectedAction && canAssignAction && <div className="action-responsaveis-row"><Button variant="tertiary" icon="user" onClick={() => onModal({ type: 'actionResponsibles', item, action })}>Responsáveis<span className="sr-only"> de {action.title}</span></Button></div>}
-            {action.tasks.map((task) => <StageRow key={task.id} task={task} action={action} actor={actor} canUpdate={canUpdateStage} canAttach={canAttachStage} canManageAction={canManageAction} canViewRisk={canViewRisk} riskCount={(item.risks || []).filter((risk) => risk.actionId === action.id && risk.stage === task.title).length} onViewRisks={() => navigate(itemUrl(plan, item.id, 'riscos', undefined, action.id, task.id))} onChange={onChange} onEdit={() => onModal({ type: 'stage', item, action, stage: task })} itemId={item.id} />)}
+            {selectedAction && stageView === 'board' ? <StageBoard tasks={action.tasks} canUpdate={canUpdateStage} onMove={(task, status, justification) => moveStage(action, task, status, justification)} onEdit={(task) => onModal({ type: 'stage', item, action, stage: task })} /> : action.tasks.map((task) => <StageRow key={task.id} task={task} action={action} actor={actor} canUpdate={canUpdateStage} canAttach={canAttachStage} canManageAction={canManageAction} canViewRisk={canViewRisk} riskCount={(item.risks || []).filter((risk) => risk.actionId === action.id && risk.stage === task.title).length} onViewRisks={() => navigate(itemUrl(plan, item.id, 'riscos', undefined, action.id, task.id))} onChange={onChange} onEdit={() => onModal({ type: 'stage', item, action, stage: task })} itemId={item.id} />)}
             {!action.tasks.length && <p className="hint px-5 pt-3">Esta ação ainda não possui etapas.</p>}
           </div>}
         </article>;

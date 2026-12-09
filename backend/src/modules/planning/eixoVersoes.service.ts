@@ -118,4 +118,18 @@ export const eixoVersoesService = {
     if (error || !data) throw new HttpError(500, `Falha ao gerar link do arquivo: ${error?.message}`);
     return { url: data.signedUrl, nomeArquivo: versao.arquivo_nome };
   },
+
+  // O link assinado do Supabase aponta para o host interno do storage e era
+  // aberto numa aba nova depois de uma chamada assíncrona (bloqueada como
+  // pop-up em alguns navegadores): o resultado era uma aba em branco ou
+  // inacessível. Servir os bytes pelo próprio backend evita os dois problemas.
+  async baixarArquivo(sessao: SessaoUsuario, versaoId: string): Promise<{ buffer: Buffer; nomeArquivo: string; tipoMime: string }> {
+    const versao = await eixoVersaoRepo.buscarPorId(versaoId);
+    if (!versao) throw new HttpError(404, "Versão não encontrada");
+    const recurso = await resolverRecursoDoEixo(versao.eixo_id);
+    if (!pode(sessao, "plan.read_internal", recurso)) throw new HttpError(403, "Sem permissão para baixar este arquivo");
+    const { data, error } = await supabase.storage.from(BUCKET_EIXO_VERSOES).download(versao.arquivo_caminho_storage);
+    if (error || !data) throw new HttpError(500, `Falha ao baixar o arquivo: ${error?.message}`);
+    return { buffer: Buffer.from(await data.arrayBuffer()), nomeArquivo: versao.arquivo_nome, tipoMime: versao.arquivo_tipo_mime };
+  },
 };

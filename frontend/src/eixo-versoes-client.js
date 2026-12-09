@@ -14,3 +14,14 @@ async function request(path) {
 
 export const listarVersoesEixo = (eixoId) => request(`/api/v1/planning/eixos/${eixoId}/versoes`);
 export const obterUrlVersaoEixo = (versaoId) => request(`/api/v1/planning/eixo-versoes/${versaoId}/url`);
+
+export async function baixarArquivoVersaoEixo(versao) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/planning/eixo-versoes/${versao.id}/arquivo`, { credentials: 'include', cache: 'no-store' });
+  if (!response.ok) throw new Error(`Falha ao baixar o arquivo (${response.status}).`);
+  const blobUrl = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement('a'), { href: blobUrl, download: versao.arquivoNome });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(blobUrl);
+}

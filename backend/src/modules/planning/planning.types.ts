@@ -150,6 +150,8 @@ export interface HistoryEntry {
   at: string;
   text: string;
   actor: string;
+  /** Ação a que o registro se refere; sem ela o registro é geral da iniciativa. */
+  actionId?: string;
 }
 
 export interface Item {

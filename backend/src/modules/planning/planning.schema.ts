@@ -149,6 +149,7 @@ const historyEntrySchema = z.object({
   at: presente,
   text: presente,
   actor: z.string(),
+  actionId: z.string().uuid().optional(),
 });
 
 const itemSchema = z.object({

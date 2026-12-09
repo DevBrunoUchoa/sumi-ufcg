@@ -214,6 +214,7 @@ export async function montarWorkspace(sessao: SessaoUsuario): Promise<Workspace>
                   at: row.em as string,
                   text: String(row.texto ?? ""),
                   actor: String(row.autor ?? ""),
+                  ...(row.acao_id ? { actionId: String(row.acao_id) } : {}),
                 }))
               : [],
             risks: acessoInterno
@@ -803,7 +804,7 @@ async function salvarItem(
     exigir(pode(sessao, "history.comment", recurso), `Sem permissão para comentar no histórico do item "${item.code}"`);
   }
   const historicoParaPersistir = pode(sessao, "history.read", recurso) ? item.history : [
-    ...contexto.historicoAntigo.map((entry) => ({ id: entry.id, at: entry.em, text: entry.texto, actor: entry.autor })),
+    ...contexto.historicoAntigo.map((entry) => ({ id: entry.id, at: entry.em, text: entry.texto, actor: entry.autor, ...(entry.acao_id ? { actionId: entry.acao_id } : {}) })),
     ...novasEntradasHistorico,
   ];
 
@@ -943,6 +944,6 @@ async function salvarItem(
 
   await historicoRepo.removerPorItens([item.id]);
   await historicoRepo.inserirLote(
-    historicoParaPersistir.map((entry) => ({ id: entry.id, no_plano_id: item.id, em: entry.at, texto: entry.text, autor: entry.actor })),
+    historicoParaPersistir.map((entry) => ({ id: entry.id, no_plano_id: item.id, em: entry.at, texto: entry.text, autor: entry.actor, acao_id: entry.actionId ?? null })),
   );
 }

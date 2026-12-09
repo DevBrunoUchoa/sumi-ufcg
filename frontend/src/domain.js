@@ -20,16 +20,44 @@ export const taskOverdue = (task, today = new Date()) => {
   return new Date(`${task.deadline}T23:59:59`) < today;
 };
 
+// Evolução de uma etapa: concluída vale 100 qualquer que seja o valor
+// guardado, cancelada fica fora do cálculo (null), as demais usam o
+// percentual informado. Antes só contava "concluída ou não", e o andamento
+// parcial das etapas em andamento era ignorado (ata de 27/11).
+export const stageProgress = (task) => {
+  if (task.status === 'cancelled') return null;
+  if (task.status === 'completed') return 100;
+  return Math.min(100, Math.max(0, Number(task.progress) || 0));
+};
+
+export const tasksPercent = (tasks, decimals = 0) => {
+  const values = tasks.map(stageProgress).filter((value) => value !== null);
+  if (!values.length) return 0;
+  const factor = 10 ** decimals;
+  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * factor) / factor;
+};
+
+// Mantém situação e percentual coerentes: 100% conclui a etapa, sair de 100%
+// reabre, e qualquer avanço tira a etapa de "Não iniciada".
+export function reconcileStage(task) {
+  if (task.status === 'cancelled') return task;
+  const progress = Math.min(100, Math.max(0, Number(task.progress) || 0));
+  let status = task.status;
+  if (progress >= 100) status = 'completed';
+  else if (status === 'completed' || (status === 'not_started' && progress > 0)) status = 'in_progress';
+  return { ...task, progress, status };
+}
+
 export const actionProgress = (action) => {
   const active = action.tasks.filter((task) => task.status !== 'cancelled');
   const done = active.filter((task) => task.status === 'completed').length;
-  return { total: active.length, done, percent: active.length ? Math.round(done / active.length * 100) : 0 };
+  return { total: active.length, done, percent: tasksPercent(active) };
 };
 
 export const taskProgress = (item) => {
   const tasks = item.actions.flatMap((action) => action.tasks).filter((task) => task.status !== 'cancelled');
   const done = tasks.filter((task) => task.status === 'completed').length;
-  return { total: tasks.length, done, percent: tasks.length ? Math.round(done / tasks.length * 100) : 0 };
+  return { total: tasks.length, done, percent: tasksPercent(tasks) };
 };
 
 export const executionProgress = taskProgress;

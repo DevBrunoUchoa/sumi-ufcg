@@ -1,4 +1,4 @@
-const stage = (id, title, status = 'not_started', deadline = '', justification = '', partners = '') => ({ id, title, status, deadline, justification, partners });
+const stage = (id, title, status = 'not_started', deadline = '', justification = '', partners = '') => ({ id, title, status, deadline, justification, partners, progress: status === 'completed' ? 100 : 0, notes: '' });
 const action = (id, code, title, stages, owner = 'SEPLAN', deadline = '2026-12-15') => ({ id, code, title, owner, deadline, tasks: stages });
 const history = (text, actor = 'SEPLAN') => [{ id: `history-${Math.random().toString(16).slice(2)}`, at: '2026-09-08T14:30:00-03:00', text, actor }];
 const measurement = (year, value, note, evidence = '') => [{ id: `result-${year}-${String(value)}`, year, value, note, at: '2026-09-08T14:30:00-03:00', evidence }];

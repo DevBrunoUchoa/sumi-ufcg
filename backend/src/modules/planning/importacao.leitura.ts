@@ -235,6 +235,8 @@ export function lerAbaPdi(planilha: ExcelJS.Worksheet): EixoImportado {
         deadline: "",
         justification: ler(row, "justificativa"),
         partners: ler(row, "parceiros") || ler(row, "responsavel"),
+        progress: concluida === "sim" ? 100 : 0,
+        notes: "",
       });
     }
   }

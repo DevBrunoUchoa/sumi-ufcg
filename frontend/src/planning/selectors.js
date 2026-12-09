@@ -1,4 +1,4 @@
-import { executionProgress, executionStatus, metricReachedEarly, metricResult, normalize } from '../domain.js';
+import { executionProgress, executionStatus, metricReachedEarly, metricResult, normalize, tasksPercent } from '../domain.js';
 
 export const ordered = (entries) => [...entries].sort((a, b) => a.code.localeCompare(b.code, 'pt-BR', { numeric: true }));
 
@@ -9,7 +9,7 @@ export const itemsForAxis = (plan, axisId) => plan.items.filter((item) => item.a
 export function summarizeScope(items, objectiveCount) {
   const actions = items.flatMap((item) => item.actions);
   const execution = executionProgress({ actions });
-  execution.percent = execution.total ? Math.round(execution.done / execution.total * 1000) / 10 : 0;
+  execution.percent = tasksPercent(actions.flatMap((action) => action.tasks), 1);
   return { objectives: objectiveCount, items: items.length, actions: actions.length, execution };
 }
 

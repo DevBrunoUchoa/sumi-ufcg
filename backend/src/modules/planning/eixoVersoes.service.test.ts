@@ -3,7 +3,7 @@ import { coberturaExecucao, periodoAtual } from "./eixoVersoes.service.js";
 import type { ActionItem, Item, Stage } from "./planning.types.js";
 
 function stage(status: Stage["status"]): Stage {
-  return { id: `s-${Math.random()}`, title: "Etapa", status, deadline: "", justification: "", partners: "" };
+  return { id: `s-${Math.random()}`, title: "Etapa", status, deadline: "", justification: "", partners: "", progress: 0, notes: "" };
 }
 
 function itemComEtapas(...status: Array<Stage["status"]>): Item {
@@ -76,5 +76,14 @@ describe("periodoAtual", () => {
   it("limita ao fim da vigência quando o ano corrente é posterior", () => {
     const anoAtual = new Date().getFullYear();
     expect(periodoAtual({ start: anoAtual - 5, end: anoAtual - 1 })).toBe(anoAtual - 1);
+  });
+});
+
+describe("cobertura de execução com percentual por etapa", () => {
+  it("conta a evolução parcial das etapas em andamento, concluída vale 100 e cancelada fica fora", () => {
+    const andamento = { ...stage("in_progress"), progress: 50 };
+    const item = itemComEtapas("completed", "cancelled");
+    item.actions[0]!.tasks.push(andamento);
+    expect(coberturaExecucao([item])).toBe(75);
   });
 });

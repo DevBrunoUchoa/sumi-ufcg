@@ -87,6 +87,8 @@ const stageSchema = z.object({
   deadline: z.string(),
   justification: z.string(),
   partners: z.string(),
+  progress: z.number().min(0).max(100).default(0),
+  notes: z.string().max(1000).default(""),
 });
 
 const actionSchema = z.object({

@@ -17,6 +17,9 @@ export const PERMISSIONS = Object.freeze({
   VIEW_WORK_QUEUE: 'work_queue.read',
   VIEW_REVIEW_QUEUE: 'review_queue.read',
   ATTACH_FILE: 'item.attach',
+  CREATE_ITEM: 'item.create',
+  CREATE_ACTION: 'action.create',
+  ASSIGN_ACTION: 'action.assign',
 });
 
 export const ALL_PERMISSIONS = Object.freeze(Object.values(PERMISSIONS));

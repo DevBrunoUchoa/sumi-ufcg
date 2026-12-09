@@ -2,7 +2,7 @@ const permissions = [
   'plan.read_published', 'plan.read_internal', 'plan.manage', 'model.manage', 'item.edit',
   'action.manage', 'stage.update', 'indicator.edit_target', 'result.create', 'risk.read',
   'risk.manage', 'history.read', 'history.comment',
-  'item.submit', 'item.review', 'work_queue.read', 'review_queue.read', 'item.attach',
+  'item.submit', 'item.review', 'work_queue.read', 'review_queue.read', 'item.attach', 'item.create', 'action.create', 'action.assign',
 ];
 
 const globalGrants = (values) => values.map((permission) => ({ permission, scope: { type: 'global' } }));
@@ -26,7 +26,7 @@ export const developmentSessions = Object.freeze({
     roles: [{ code: 'AXIS_CONTRIBUTOR', name: 'Gestor do Eixo' }],
     grants: [
       ...globalGrants(['plan.read_published', 'work_queue.read']),
-      ...['plan.read_internal', 'stage.update', 'result.create', 'risk.read', 'risk.manage', 'history.read', 'history.comment', 'item.submit', 'item.attach'].map((permission) => ({ permission, scope: { type: 'axis', planId: 'pdi', axisId: 'pdi-axis-8' } })),
+      ...['plan.read_internal', 'stage.update', 'result.create', 'risk.read', 'risk.manage', 'history.read', 'history.comment', 'item.submit', 'item.attach', 'item.create', 'action.create', 'action.assign'].map((permission) => ({ permission, scope: { type: 'axis', planId: 'pdi', axisId: 'pdi-axis-8' } })),
     ],
   },
   axis_reviewer: {

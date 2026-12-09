@@ -23,7 +23,8 @@ describe("contrato da sessão de autorização", () => {
     // PR #6 definiu as 13 primeiras; item.submit/item.review/work_queue.read/
     // review_queue.read foram acrescentadas junto com o fluxo de submissão e
     // validação do frontend aprovado; item.attach veio depois, para o anexo
-    // de documentos (ver auth.contract.ts).
+    // de documentos; item.create/action.create/action.assign, da ata sobre os
+    // níveis de acesso (ver auth.contract.ts).
     expect(PERMISSION_CODES).toEqual([
       "plan.read_published",
       "plan.read_internal",
@@ -43,6 +44,9 @@ describe("contrato da sessão de autorização", () => {
       "work_queue.read",
       "review_queue.read",
       "item.attach",
+      "item.create",
+      "action.create",
+      "action.assign",
     ]);
     expect(ROLE_CODES).toEqual(["STRATEGIC_ADMIN", "AXIS_CONTRIBUTOR", "AXIS_REVIEWER"]);
   });

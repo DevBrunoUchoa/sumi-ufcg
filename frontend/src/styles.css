@@ -1314,3 +1314,8 @@ html[data-alto-contraste="true"] .accessibility-toggle[aria-pressed="true"] { co
 .app-crash { min-height: 100vh; display: grid; align-content: center; justify-items: center; gap: var(--spacing-scale-2x); text-align: center; padding: var(--spacing-scale-5x); max-width: 480px; margin-inline: auto; }
 .app-crash h1 { font-size: var(--font-size-scale-up-03); }
 .app-crash p { color: var(--text-muted); line-height: var(--font-line-height-high); }
+/* Responsáveis pela ação (ata: o Gestor do Eixo atribui entre os usuários cadastrados). */
+.action-responsaveis-row { display: flex; justify-content: flex-end; padding: var(--spacing-scale-base) var(--spacing-scale-2x) 0; }
+.responsaveis-picker { border: 0; padding: 0; margin: 0; min-width: 0; }
+.responsaveis-picker legend { font-weight: var(--font-weight-semi-bold); padding: 0; }
+.responsaveis-picker ul { list-style: none; margin: var(--spacing-scale-base) 0 0; padding: 0; max-height: 240px; overflow-y: auto; display: grid; gap: var(--spacing-scale-half); }

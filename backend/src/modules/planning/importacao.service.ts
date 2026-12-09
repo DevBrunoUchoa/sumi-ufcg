@@ -171,6 +171,7 @@ export async function importarPlanilha(
         code: codigo,
         title: dadosAcao.titulo,
         owner: acaoExistente?.owner ?? "",
+        responsibleIds: acaoExistente?.responsibleIds ?? [],
         deadline: acaoExistente?.deadline ?? "",
         tasks: dadosAcao.etapas,
       });

@@ -161,6 +161,18 @@ export const authService = {
     await redefinicaoSenhaRepository.marcarUsado(token);
   },
 
+  /**
+   * Troca da própria senha por quem está logado, conferindo a senha atual.
+   * Pedido da ata sobre os níveis de acesso: sem isto, só o administrador
+   * (tela de Usuários) ou o link por e-mail trocavam a senha.
+   */
+  async alterarSenha(usuarioId: string, senhaAtual: string, novaSenha: string): Promise<void> {
+    const usuario = await usuarioRepository.buscarPorId(usuarioId);
+    if (!usuario) throw new HttpError(401, "Sessão expirada — entre de novo.");
+    if (!verificarSenha(senhaAtual, usuario.senhaHash)) throw new HttpError(400, "A senha atual não confere.");
+    await usuarioRepository.atualizar(usuario.id, { senhaHash: gerarHashSenha(novaSenha) });
+  },
+
   /** Usado pelo seed e por uma futura administração de usuários. */
   gerarHash: gerarHashSenha,
 };

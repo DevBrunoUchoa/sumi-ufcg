@@ -89,6 +89,12 @@ export interface ActionItem {
   code: string;
   title: string;
   owner: string;
+  /**
+   * Usuários cadastrados atribuídos como responsáveis pela ação (só registro,
+   * não dá acesso). Gravados nos dados da iniciativa (responsaveisPorAcao),
+   * não em sumi_acao.
+   */
+  responsibleIds: string[];
   deadline: string;
   tasks: Stage[];
 }

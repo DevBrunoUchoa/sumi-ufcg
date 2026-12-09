@@ -195,6 +195,7 @@ export async function montarWorkspace(sessao: SessaoUsuario): Promise<Workspace>
               code: String(acao.codigo ?? ""),
               title: String(acao.titulo ?? ""),
               owner: String(acao.responsavel ?? ""),
+              responsibleIds: idsDeResponsaveis(responsaveisPorAcao(d)[acao.id as string]),
               deadline: String(acao.prazo ?? ""),
               tasks: (etapasPorAcao.get(acao.id as string) ?? []).map((etapa) => ({
                 id: etapa.id as string,
@@ -296,6 +297,21 @@ function diferente(a: unknown, b: unknown): boolean {
   return !isDeepStrictEqual(asJson(a), asJson(b));
 }
 
+/**
+ * Responsáveis por ação (ata: o Gestor do Eixo atribui entre os usuários
+ * cadastrados). Ficam nos dados (jsonb) da iniciativa, em
+ * `responsaveisPorAcao: { [idDaAcao]: idsDeUsuarios }`, e não numa coluna de
+ * sumi_acao: assim não precisam de migração no banco. Ausente = nenhum.
+ */
+function responsaveisPorAcao(dados: unknown): Record<string, unknown> {
+  const mapa = (dados as { responsaveisPorAcao?: unknown } | null | undefined)?.responsaveisPorAcao;
+  return mapa && typeof mapa === "object" && !Array.isArray(mapa) ? (mapa as Record<string, unknown>) : {};
+}
+
+function idsDeResponsaveis(valor: unknown): string[] {
+  return Array.isArray(valor) ? valor.filter((id): id is string => typeof id === "string") : [];
+}
+
 function exigir(autorizado: boolean, mensagem: string): void {
   if (!autorizado) throw new HttpError(403, mensagem);
 }
@@ -355,6 +371,7 @@ export async function salvarWorkspace(sessao: SessaoUsuario, workspace: Workspac
     indicadorPorItem: new Map(indicadorRows.map((row) => [row.no_plano_id as string, row])),
     acoesPorItem: agruparPorChave(acaoRows, (row) => row.no_plano_id as string),
     etapasPorAcao: agruparPorChave(etapaRows, (row) => row.acao_id as string),
+    itemDaAcao: new Map(acaoRows.map((row) => [row.id as string, row.no_plano_id as string])),
     resultadosPorItem: agruparPorChave(resultadoRows, (row) => row.no_plano_id as string),
     riscosPorItem: agruparPorChave(riscoRows, (row) => row.no_plano_id as string),
     historicoPorItem: agruparPorChave(historicoRows, (row) => row.no_plano_id as string),
@@ -369,6 +386,7 @@ interface EstadoAntigoWorkspace {
   indicadorPorItem: Map<string, Record<string, unknown>>;
   acoesPorItem: Map<string, Record<string, unknown>[]>;
   etapasPorAcao: Map<string, Record<string, unknown>[]>;
+  itemDaAcao: Map<string, string>;
   resultadosPorItem: Map<string, Record<string, unknown>[]>;
   riscosPorItem: Map<string, Record<string, unknown>[]>;
   historicoPorItem: Map<string, Record<string, unknown>[]>;
@@ -469,7 +487,12 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
   const itensParaGravar: { row: NoPlanoRow | undefined; item: Item }[] = [];
   for (const item of plano.items) {
     if (!objetivosValidosPorId.has(item.objectiveId)) continue; // já barrado pelo schema; defensivo
-    itensParaGravar.push({ row: itensAtuaisPorId.get(item.id), item });
+    const row = itensAtuaisPorId.get(item.id);
+    // Item "novo" com id de outro registro (eixo, objetivo, item de outro
+    // plano): o upsert gravaria por cima dele. Com item.create o Gestor passa
+    // a chegar neste caminho, e ele só pode criar, nunca alterar o que existe.
+    if (!row && noPorId.has(item.id)) throw new HttpError(409, `O id do item "${item.code}" já pertence a outro registro.`);
+    itensParaGravar.push({ row, item });
   }
 
   // Itens recém-enviados para validação neste save — calculado ANTES de
@@ -495,6 +518,7 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
       acoesAntigas: estadoAntigo.acoesPorItem.get(item.id) ?? [],
       etapasAntigasPorAcao: estadoAntigo.etapasPorAcao,
       resultadosAntigos: estadoAntigo.resultadosPorItem.get(item.id) ?? [],
+      itemDaAcao: estadoAntigo.itemDaAcao,
       riscosAntigos: estadoAntigo.riscosPorItem.get(item.id) ?? [],
       historicoAntigo: estadoAntigo.historicoPorItem.get(item.id) ?? [],
     })));
@@ -568,6 +592,7 @@ async function salvarItem(
     acoesAntigas: Record<string, unknown>[];
     etapasAntigasPorAcao: Map<string, Record<string, unknown>[]>;
     resultadosAntigos: Record<string, unknown>[];
+    itemDaAcao: Map<string, string>;
     riscosAntigos: Record<string, unknown>[];
     historicoAntigo: Record<string, unknown>[];
   },
@@ -588,15 +613,25 @@ async function salvarItem(
     reviewNote: item.reviewNote,
     linkedPlan: item.linkedPlan,
     extras: item.extras,
+    responsaveisPorAcao: Object.fromEntries(item.actions.filter((action) => action.responsibleIds.length > 0).map((action) => [action.id, action.responsibleIds])),
   };
 
+  // Os responsáveis por ação têm permissão própria (conferida com as ações,
+  // abaixo); não contam como alteração do conteúdo da iniciativa.
   const conteudoBasicoMudou = diferente(
-    { ...dadosAntigos, reviewStatus: undefined, reviewNote: undefined },
-    { ...dadosNovos, reviewStatus: undefined, reviewNote: undefined },
+    { ...dadosAntigos, reviewStatus: undefined, reviewNote: undefined, responsaveisPorAcao: undefined },
+    { ...dadosNovos, reviewStatus: undefined, reviewNote: undefined, responsaveisPorAcao: undefined },
   );
 
+  // Criar um item novo: item.edit (administrador) ou item.create (Gestor do
+  // Eixo, pela ata sobre os níveis de acesso). item.create é só para criar:
+  // depois de gravado, alterar o item volta a exigir item.edit. O objetivo
+  // precisa ser do mesmo eixo do item, senão um item.create de um eixo
+  // serviria para criar item em objetivo de outro eixo.
+  const eixoDoObjetivo = plano.objectives.find((objective) => objective.id === item.objectiveId)?.axisId;
+  const criaItemNovo = !atual && (pode(sessao, "item.edit", recurso) || (pode(sessao, "item.create", recurso) && eixoDoObjetivo === item.axisId));
   if (!atual) {
-    exigir(pode(sessao, "item.edit", recurso), `Sem permissão para criar o item "${item.code}"`);
+    exigir(criaItemNovo, `Sem permissão para criar o item "${item.code}"`);
   } else if (conteudoBasicoMudou) {
     exigir(pode(sessao, "item.edit", recurso), `Sem permissão para editar o item "${item.code}"`);
   }
@@ -605,7 +640,7 @@ async function salvarItem(
   // indicador (nome/modo/unidade/...) segue a mesma trilha de item.edit.
   const metasAntigas = contexto.indicadorAntigo?.metas ?? {};
   if (diferente(metasAntigas, item.metric.targets)) {
-    exigir(pode(sessao, "indicator.edit_target", recurso), `Sem permissão para editar as metas do item "${item.code}"`);
+    exigir(pode(sessao, "indicator.edit_target", recurso) || criaItemNovo, `Sem permissão para editar as metas do item "${item.code}"`);
   }
   const indicadorSemMetasMudou =
     !contexto.indicadorAntigo ||
@@ -614,11 +649,13 @@ async function salvarItem(
       { nome: item.metric.name, modo_medicao: item.metric.measurementMode, tipo_valor: item.metric.valueType, unidade: item.metric.unit, periodicidade: item.metric.periodicity, linha_base: item.metric.baseline, referencia: item.metric.reference, direcao: item.metric.direction, formula: item.metric.formula, valor_concluido: item.metric.completedValue ?? null, metas: undefined },
     );
   if (indicadorSemMetasMudou) {
-    exigir(pode(sessao, "item.edit", recurso), `Sem permissão para editar o indicador do item "${item.code}"`);
+    exigir(pode(sessao, "item.edit", recurso) || criaItemNovo, `Sem permissão para editar o indicador do item "${item.code}"`);
   }
 
-  // Ações: criar/remover ação, ou editar os campos da própria ação, exige
-  // action.manage (administrador). Etapas são mais permissivas — o Plano de
+  // Ações: remover ação, ou editar os campos da própria ação, exige
+  // action.manage (administrador). Adicionar ação nova aceita também
+  // action.create, e mudar os responsáveis de uma ação aceita action.assign
+  // (os dois do Gestor do Eixo, pela ata sobre os níveis de acesso). Etapas são mais permissivas — o Plano de
   // Negócio dá ao Responsável Técnico do Eixo "cadastrar e alterar etapas": adicionar
   // uma etapa nova a uma ação já existente, ou mudar status/justificativa/
   // parceiros de uma etapa existente, exige só stage.update. Remover etapa
@@ -626,15 +663,24 @@ async function salvarItem(
   // action.manage (não é "cadastrar", é reestruturar).
   const acoesAntigasPorId = new Map(contexto.acoesAntigas.map((row) => [row.id as string, row]));
   const idsAcoesNovas = new Set(item.actions.map((action) => action.id));
-  let estruturaAcoesMudou = contexto.acoesAntigas.length !== item.actions.length;
+  let estruturaAcoesMudou = false;
+  let acaoNova = false;
+  let responsaveisMudaram = false;
   let novaEtapaMudou = false;
   let statusEtapaMudou = false;
+  const mesmosIds = (a: string[], b: string[]) => !diferente([...a].sort(), [...b].sort());
   for (const action of item.actions) {
     const acaoAntiga = acoesAntigasPorId.get(action.id);
     if (!acaoAntiga) {
-      estruturaAcoesMudou = true;
+      // Ação "nova" com id de uma ação de outro item: o insert falharia por
+      // id repetido depois de já ter apagado as ações deste item.
+      const donoAtual = contexto.itemDaAcao.get(action.id);
+      if (donoAtual && donoAtual !== item.id) throw new HttpError(409, `O id da ação "${action.code}" já pertence a outra iniciativa.`);
+      acaoNova = true;
+      if (action.responsibleIds.length > 0) responsaveisMudaram = true;
       continue;
     }
+    if (!mesmosIds(idsDeResponsaveis(responsaveisPorAcao(atual?.dados)[action.id]), action.responsibleIds)) responsaveisMudaram = true;
     if (diferente({ codigo: acaoAntiga.codigo, titulo: acaoAntiga.titulo, responsavel: acaoAntiga.responsavel, prazo: acaoAntiga.prazo }, { codigo: action.code, titulo: action.title, responsavel: action.owner, prazo: action.deadline || null })) {
       estruturaAcoesMudou = true;
     }
@@ -653,6 +699,12 @@ async function salvarItem(
   }
   for (const acaoAntiga of contexto.acoesAntigas) {
     if (!idsAcoesNovas.has(acaoAntiga.id as string)) estruturaAcoesMudou = true;
+  }
+  if (acaoNova) {
+    exigir(pode(sessao, "action.manage", recurso) || pode(sessao, "action.create", recurso), `Sem permissão para adicionar ações ao item "${item.code}"`);
+  }
+  if (responsaveisMudaram) {
+    exigir(pode(sessao, "action.manage", recurso) || pode(sessao, "action.assign", recurso), `Sem permissão para atribuir responsáveis às ações do item "${item.code}"`);
   }
   if (estruturaAcoesMudou) {
     exigir(pode(sessao, "action.manage", recurso), `Sem permissão para alterar ações/etapas do item "${item.code}"`);

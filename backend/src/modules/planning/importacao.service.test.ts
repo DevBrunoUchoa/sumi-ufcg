@@ -90,6 +90,7 @@ describe("descreverAtualizacao", () => {
       code,
       title: "Ação",
       owner: "",
+      responsibleIds: [],
       deadline: "",
       tasks: Array.from({ length: etapas }, (_, i) => ({ id: `${code}-${i}`, title: "Etapa", status: "not_started" as const, deadline: "", justification: "", partners: "" })),
     });
@@ -131,7 +132,7 @@ function planoBase(overrides: Partial<Plan> = {}): Plan {
 
 describe("exportarPlanoXlsx", () => {
   it("gera as duas abas com uma linha por etapa e uma por risco", async () => {
-    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", deadline: "", tasks: [{ id: "e1", title: "Etapa 1", status: "completed", deadline: "", justification: "", partners: "" }, { id: "e2", title: "Etapa 2", status: "not_started", deadline: "", justification: "", partners: "" }] }], risks: [{ id: "r1", actionId: "ac1", stage: "Etapa 1", title: "Risco de teste", probability: 3, impact: 3, owner: "", strategicRisk: "", cause: "", consequence: "", category: "", controls: "", controlType: "", maturity: "", response: "", treatment: "", treatmentOwner: "", deadline: "", execution: 0, situation: "", review: "", status: "" }] })] });
+    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", responsibleIds: [], deadline: "", tasks: [{ id: "e1", title: "Etapa 1", status: "completed", deadline: "", justification: "", partners: "" }, { id: "e2", title: "Etapa 2", status: "not_started", deadline: "", justification: "", partners: "" }] }], risks: [{ id: "r1", actionId: "ac1", stage: "Etapa 1", title: "Risco de teste", probability: 3, impact: 3, owner: "", strategicRisk: "", cause: "", consequence: "", category: "", controls: "", controlType: "", maturity: "", response: "", treatment: "", treatmentOwner: "", deadline: "", execution: 0, situation: "", review: "", status: "" }] })] });
 
     const buffer = await exportarPlanoXlsx(plano);
     const workbook = new ExcelJS.Workbook();
@@ -184,7 +185,7 @@ describe("importarPlanilha — autorização por eixo", () => {
   }
 
   it("rejeita quem não tem item.edit no eixo identificado na planilha", async () => {
-    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", deadline: "", tasks: [] }] })] });
+    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", responsibleIds: [], deadline: "", tasks: [] }] })] });
     montarWorkspaceMock.mockResolvedValueOnce({ version: 2, templates: [plano.template], plans: [plano] });
 
     const sessaoSemPermissao = sessaoComGrants([
@@ -198,7 +199,7 @@ describe("importarPlanilha — autorização por eixo", () => {
   });
 
   it("permite quem tem item.edit escopado ao eixo da planilha", async () => {
-    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", deadline: "", tasks: [] }] })] });
+    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", responsibleIds: [], deadline: "", tasks: [] }] })] });
     montarWorkspaceMock.mockResolvedValueOnce({ version: 2, templates: [plano.template], plans: [plano] });
 
     const sessaoGestor = sessaoComGrants([
@@ -211,7 +212,7 @@ describe("importarPlanilha — autorização por eixo", () => {
   });
 
   it("rejeita quem tem item.edit em outro eixo (não no eixo da planilha)", async () => {
-    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", deadline: "", tasks: [] }] })] });
+    const plano = planoBase({ items: [itemBase({ actions: [{ id: "ac1", code: "8.1.1.1", title: "Ação", owner: "", responsibleIds: [], deadline: "", tasks: [] }] })] });
     montarWorkspaceMock.mockResolvedValueOnce({ version: 2, templates: [plano.template], plans: [plano] });
 
     const sessaoOutroEixo = sessaoComGrants([

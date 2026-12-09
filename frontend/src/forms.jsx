@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, DatePicker, Field, FormEnd, Icon, Input, Modal, Select, Textarea } from './ui.jsx';
 import { controlFactor, createPlan, deliveryStatusLabels, historyEntry, normalize, periods, residualRisk, riskLevel, riskLevelFromScore, riskLevelLabel, riskScore, uid } from './domain.js';
 import { listarUsuarios } from './admin-client.js';
+import { useUsuariosDoSistema } from './usuarios-client.js';
 import { axisColorFor } from './axis-colors.js';
 import { AxisIcon } from './AxisIcon.jsx';
 import { documentedOdsForObjective, odsForObjective, ODS_GOALS } from './planning/ods.js';
@@ -81,12 +82,15 @@ function ExtraFields({ fields, item }) {
   return fields.map((f) => <Field key={f.id} label={f.label}>{f.type === 'select' ? <Select name={`extra-${f.id}`} defaultValue={item?.extras?.[f.id] || ''} options={[{ value: '', label: 'Selecione' }, ...f.options.split(',').map((o) => o.trim())]} /> : <Input name={`extra-${f.id}`} type={f.type} step={f.type === 'number' ? 'any' : undefined} maxLength={f.type === 'text' ? 200 : undefined} defaultValue={item?.extras?.[f.id] ?? ''} />}</Field>);
 }
 
-export function ItemForm({ plan, item, initialAxisId, initialObjectiveId, actor, onClose, onSave }) {
+// allowedAxisIds: ao criar, os eixos onde a sessão pode adicionar (o Gestor do
+// Eixo só no seu, pela ata); ausente, todos (administrador).
+export function ItemForm({ plan, item, initialAxisId, initialObjectiveId, allowedAxisIds, actor, onClose, onSave }) {
   const [error, setError] = useState('');
   const [measurementMode, setMeasurementMode] = useState(item?.metric.measurementMode || 'manual');
   const [valueType, setValueType] = useState(item?.metric.valueType || 'number');
   const [periodicity, setPeriodicity] = useState(item?.metric.periodicity || plan.template.defaultPeriodicity || 'annual');
-  const defaultAxisId = item?.axisId || (plan.axes.some((axis) => axis.id === initialAxisId) ? initialAxisId : plan.axes[0]?.id) || '';
+  const axesOptions = item || !allowedAxisIds ? plan.axes : plan.axes.filter((axis) => allowedAxisIds.includes(axis.id));
+  const defaultAxisId = item?.axisId || (axesOptions.some((axis) => axis.id === initialAxisId) ? initialAxisId : axesOptions[0]?.id) || '';
   const [axisId, setAxisId] = useState(defaultAxisId);
   const [objectiveId, setObjectiveId] = useState(item?.objectiveId || plan.objectives.find((objective) => objective.axisId === defaultAxisId && objective.id === initialObjectiveId)?.id || plan.objectives.find((objective) => objective.axisId === defaultAxisId)?.id || '');
   const label = plan.template.labels;
@@ -136,7 +140,7 @@ export function ItemForm({ plan, item, initialAxisId, initialObjectiveId, actor,
   const targetPeriods = periodicity === 'final' ? [plan.end] : Array.from({ length: plan.end - plan.start + 1 }, (_, index) => plan.start + index);
   return <Modal title={item ? 'Editar informações' : `Adicionar ${label.item.toLowerCase()}`} onClose={onClose} wide>
     <form onSubmit={submit}><div className="form-body">
-      <div className="form-grid"><Field label={label.axis}><Select name="axisId" required value={axisId} onChange={(event) => changeAxis(event.target.value)} options={[{ value: '', label: 'Selecione' }, ...plan.axes.map((axis) => ({ value: axis.id, label: `${axis.code} · ${axis.name}` }))]} /></Field><Field label={label.objective}><Select name="objectiveId" required value={objectiveId} onChange={(event) => setObjectiveId(event.target.value)} options={[{ value: '', label: 'Selecione' }, ...objectives.map((objective) => ({ value: objective.id, label: `${objective.code} · ${objective.title}` }))]} /></Field></div>
+      <div className="form-grid"><Field label={label.axis}><Select name="axisId" required value={axisId} onChange={(event) => changeAxis(event.target.value)} options={[{ value: '', label: 'Selecione' }, ...axesOptions.map((axis) => ({ value: axis.id, label: `${axis.code} · ${axis.name}` }))]} /></Field><Field label={label.objective}><Select name="objectiveId" required value={objectiveId} onChange={(event) => setObjectiveId(event.target.value)} options={[{ value: '', label: 'Selecione' }, ...objectives.map((objective) => ({ value: objective.id, label: `${objective.code} · ${objective.title}` }))]} /></Field></div>
       <div className="form-grid code-title"><Field label="Código"><Input name="code" required maxLength={24} defaultValue={item?.code || ''} placeholder="Ex.: 1.1.1" /></Field><Field label="Título"><Input name="title" required maxLength={180} defaultValue={item?.title || ''} /></Field></div>
       <Field label="Descrição"><Textarea name="description" rows="2" maxLength={2000} defaultValue={item?.description || ''} /></Field>
       <div className="form-grid three"><Field label="Unidade responsável"><Input name="owner" required maxLength={80} defaultValue={item?.owner || ''} placeholder="Ex.: SEPLAN" /></Field><Field label="Parceiros"><Input name="partners" maxLength={150} defaultValue={item?.partners || ''} /></Field><Field label="Orçamento estimado (R$)"><Input name="estimatedBudget" type="number" step="0.01" min="0" defaultValue={item?.estimatedBudget ?? ''} placeholder="0,00" /></Field></div>
@@ -154,7 +158,7 @@ export function ItemForm({ plan, item, initialAxisId, initialObjectiveId, actor,
 // PERMISSOES_GESTOR_EIXO e PERMISSOES_RESPONSAVEL_EIXO em
 // backend/src/modules/auth/auth.permissions.ts (Plano de Negócio, seção 1.1).
 const PERMISSOES_DO_PERFIL = {
-  gestor: ['Cadastrar e atualizar etapas', 'Registrar resultados', 'Gerenciar os riscos das etapas', 'Anexar documentos e comentar no histórico', 'Enviar para validação'],
+  gestor: ['Adicionar iniciativas e ações (sem alterar as que já existem)', 'Atribuir responsáveis às ações', 'Cadastrar e atualizar etapas', 'Registrar resultados', 'Gerenciar os riscos das etapas', 'Anexar documentos e comentar no histórico', 'Enviar para validação'],
   responsavel: ['Acompanhar as iniciativas, os riscos e o histórico do eixo', 'Validar ou solicitar correção dos itens enviados', 'Anexar documentos e comentar no histórico'],
 };
 
@@ -309,8 +313,9 @@ function OdsPicker({ objective, selected, documented, onToggle, onApplyDocumente
   </details>;
 }
 
-export function ActionForm({ plan, item, onClose, onSave }) {
+export function ActionForm({ plan, item, canAssign, onClose, onSave }) {
   const [error, setError] = useState('');
+  const [responsibleIds, setResponsibleIds] = useState([]);
   function submit(event) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -318,9 +323,38 @@ export function ActionForm({ plan, item, onClose, onSave }) {
     if (!/^\d+$/.test(values.codeSuffix.trim())) return setError('Informe o último número do código da ação.');
     const code = `${item.code}.${values.codeSuffix.trim()}`;
     if (item.actions.some((action) => normalize(action.code) === normalize(code))) return setError('Este código já existe nesta iniciativa.');
-    onSave({ id: uid(), code, title: values.title.trim(), owner: values.owner.trim(), deadline: values.deadline, tasks: [] });
+    onSave({ id: uid(), code, title: values.title.trim(), owner: values.owner.trim(), responsibleIds: canAssign ? responsibleIds : [], deadline: values.deadline, tasks: [] });
   }
-  return <Modal title="Adicionar ação" subtitle={`${plan.template.labels.item} ${item.code}`} onClose={onClose}><form onSubmit={submit}><div className="form-body"><Field label="Código da ação" help={`O código da ${plan.template.labels.item.toLowerCase()} já está preenchido; informe apenas o último número.`}><div className="code-input"><span>{item.code}.</span><Input name="codeSuffix" required inputMode="numeric" pattern="[0-9]+" maxLength={6} aria-label="Último número do código" /></div></Field><Field label="Nome da ação"><Input name="title" required maxLength={180} data-initial-focus="true" /></Field><Field label="Unidade responsável"><Input name="owner" required defaultValue={item.owner} maxLength={80} /></Field><Field label="Prazo"><Input name="deadline" type="date" min={`${plan.start}-01-01`} max={`${plan.end}-12-31`} required /></Field></div><FormEnd onClose={onClose} submit="Adicionar ação" error={error} /></form></Modal>;
+  return <Modal title="Adicionar ação" subtitle={`${plan.template.labels.item} ${item.code}`} onClose={onClose}><form onSubmit={submit}><div className="form-body"><Field label="Código da ação" help={`O código da ${plan.template.labels.item.toLowerCase()} já está preenchido; informe apenas o último número.`}><div className="code-input"><span>{item.code}.</span><Input name="codeSuffix" required inputMode="numeric" pattern="[0-9]+" maxLength={6} aria-label="Último número do código" /></div></Field><Field label="Nome da ação"><Input name="title" required maxLength={180} data-initial-focus="true" /></Field><Field label="Unidade responsável"><Input name="owner" required defaultValue={item.owner} maxLength={80} /></Field><Field label="Prazo"><Input name="deadline" type="date" min={`${plan.start}-01-01`} max={`${plan.end}-12-31`} required /></Field>{canAssign && <ResponsaveisPicker selectedIds={responsibleIds} onChange={setResponsibleIds} />}</div><FormEnd onClose={onClose} submit="Adicionar ação" error={error} /></form></Modal>;
+}
+
+// Responsáveis pela ação, escolhidos entre os usuários cadastrados pelo
+// Administrador (ata). É registro de quem responde pela ação: não dá acesso
+// ao sistema — as permissões continuam vindo de Gestor/Responsável do eixo.
+function ResponsaveisPicker({ selectedIds, onChange }) {
+  const usuarios = useUsuariosDoSistema();
+  const toggle = (id) => onChange(selectedIds.includes(id) ? selectedIds.filter((current) => current !== id) : [...selectedIds, id]);
+  return <fieldset className="responsaveis-picker">
+    <legend>Responsáveis pela ação <span className="picker-count">({selectedIds.length})</span></legend>
+    <p className="hint">Pessoas cadastradas no SUMI que respondem por esta ação. Marcar alguém aqui não dá acesso ao sistema.</p>
+    {!usuarios.length ? <p className="hint">Nenhum usuário disponível.</p> : <ul>{usuarios.map((usuario) => <li key={usuario.id}><label><input type="checkbox" checked={selectedIds.includes(usuario.id)} onChange={() => toggle(usuario.id)} /> {usuario.nome}</label></li>)}</ul>}
+  </fieldset>;
+}
+
+export function ActionResponsiblesForm({ action, onClose, onSave }) {
+  const [responsibleIds, setResponsibleIds] = useState(action.responsibleIds || []);
+  const usuarios = useUsuariosDoSistema();
+  function submit(event) {
+    event.preventDefault();
+    const nomes = new Map(usuarios.map((usuario) => [usuario.id, usuario.nome]));
+    onSave(responsibleIds, responsibleIds.map((id) => nomes.get(id)).filter(Boolean));
+  }
+  return <Modal title="Responsáveis pela ação" subtitle={`Ação ${action.code} · ${action.title}`} onClose={onClose}>
+    <form onSubmit={submit}>
+      <div className="form-body"><ResponsaveisPicker selectedIds={responsibleIds} onChange={setResponsibleIds} /></div>
+      <FormEnd onClose={onClose} submit="Salvar responsáveis" />
+    </form>
+  </Modal>;
 }
 
 export function StageForm({ plan, stage, onClose, onSave }) {

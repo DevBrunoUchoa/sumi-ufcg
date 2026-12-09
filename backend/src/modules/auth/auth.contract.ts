@@ -24,6 +24,13 @@ export const AUTH_SESSION_PATH = "/api/v1/auth/session" as const;
  * anexos.service.ts) — passou a ser concedido também ao Responsável pelo
  * eixo, que antes não tinha nenhuma das três permissões de edição e por
  * isso não conseguia anexar nada.
+ *
+ * "item.create", "action.create" e "action.assign" vieram da ata da reunião
+ * sobre os níveis de acesso: o Gestor do Eixo passa a poder adicionar
+ * iniciativas e ações no seu eixo e atribuir responsáveis às ações, sem
+ * poder alterar o que já existe (isso continua em item.edit/action.manage,
+ * do administrador — a mesma ata confirma que gestores não alteram
+ * objetivos, iniciativas e ações depois da aprovação).
  */
 export const PERMISSION_CODES = [
   "plan.read_published",
@@ -44,6 +51,9 @@ export const PERMISSION_CODES = [
   "work_queue.read",
   "review_queue.read",
   "item.attach",
+  "item.create",
+  "action.create",
+  "action.assign",
 ] as const;
 
 export const permissionCodeSchema = z.enum(PERMISSION_CODES);

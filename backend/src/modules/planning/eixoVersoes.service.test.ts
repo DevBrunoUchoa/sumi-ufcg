@@ -7,7 +7,7 @@ function stage(status: Stage["status"]): Stage {
 }
 
 function itemComEtapas(...status: Array<Stage["status"]>): Item {
-  const acao: ActionItem = { id: "a1", code: "1.1", title: "Ação", owner: "", deadline: "", tasks: status.map(stage) };
+  const acao: ActionItem = { id: "a1", code: "1.1", title: "Ação", owner: "", responsibleIds: [], deadline: "", tasks: status.map(stage) };
   return {
     id: "i1",
     code: "1.1.1",

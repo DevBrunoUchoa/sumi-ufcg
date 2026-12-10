@@ -180,6 +180,8 @@ class ErrorBoundary extends React.Component {
       <h1>Algo deu errado nesta tela</h1>
       <p>Encontramos um erro inesperado. Tente recarregar a página — se o problema continuar, avise a equipe de suporte descrevendo o que você estava fazendo.</p>
       <Button variant="primary" onClick={() => window.location.reload()}>Recarregar página</Button>
+      {/* Quem reproduz o erro copia isto para a equipe, sem precisar abrir o console (F12). */}
+      <details className="app-crash-details"><summary>Detalhes técnicos (para a equipe de suporte)</summary><pre>{`${this.state.error?.name || 'Erro'}: ${this.state.error?.message || String(this.state.error)}\n\n${(this.state.error?.stack || '').split('\n').slice(1, 6).join('\n')}\n\nTela: ${window.location.hash}`}</pre></details>
     </div>;
   }
 }

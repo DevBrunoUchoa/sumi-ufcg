@@ -1326,3 +1326,6 @@ html[data-alto-contraste="true"] .accessibility-toggle[aria-pressed="true"] { co
 
 .axis-access-cell ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--spacing-scale-half); font-size: var(--font-size-scale-base); }
 .axis-access-cell .hint { font-size: var(--font-size-scale-base); }
+.app-crash-details { text-align: left; max-width: 100%; margin-top: var(--spacing-scale-2x); }
+.app-crash-details summary { cursor: pointer; color: var(--primary-strong); }
+.app-crash-details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-scale-down-01); background: var(--surface-soft); padding: var(--spacing-scale-2x); border-radius: 4px; }

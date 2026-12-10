@@ -352,7 +352,7 @@ function App({ auth }) {
             : route.path === '/pendencias' && can(PERMISSIONS.VIEW_WORK_QUEUE) ? <WorkQueue plans={visiblePlans} can={can} />
               : route.path === '/validacoes' && can(PERMISSIONS.VIEW_REVIEW_QUEUE) ? <ReviewQueue plans={visiblePlans} can={can} />
                 : route.path === '/modelos' && can(PERMISSIONS.MANAGE_MODEL) ? <Models templates={data.templates} onEdit={(template) => setModal({ type: 'template', template })} onUse={(template) => setModal({ type: 'plan', templateId: template.id })} />
-                  : route.path === '/usuarios' && can(PERMISSIONS.MANAGE_MODEL) ? <UsersAdmin currentUserId={session.user?.id} />
+                  : route.path === '/usuarios' && can(PERMISSIONS.MANAGE_MODEL) ? <UsersAdmin currentUserId={session.user?.id} plans={data.plans} />
                   : route.path === '/alterar-senha' && session.authenticated ? <ChangePasswordPage />
                     : plan ? <PlanPage key={plan.id} plan={plan} actor={actor} can={can} authenticated={session.authenticated} route={route} onModal={setModal} changeItem={changeItem} onImportPlanilha={importPlanilha} onPublish={setPlanStatus} />
                     // /plano/:id sem correspondência não distingue "não existe" de "existe mas sem acesso" —

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Badge, Button, Empty, Field, Icon, Input } from './ui.jsx';
 import { atualizarUsuario, criarUsuario, listarUsuarios, removerUsuario } from './admin-client.js';
+import { AXIS_ROLE_LABELS, axisAccessByUser } from './planning/axis-access.js';
+import { planUrl } from './planning/navigation.js';
 
 // Espelha os pacotes fixos definidos em backend/auth.permissions.ts — texto
 // de referência, não editável aqui. Gestor/Responsável são atribuídos por
@@ -41,7 +43,7 @@ function PapeisReferencia() {
 // Negócio SUMI, módulo de gerenciamento de usuários. Atribuir alguém como
 // Gestor/Responsável de um eixo é feito na Estrutura do planejamento
 // (StructureForm em forms.jsx); aqui só se cria/edita/remove a conta.
-export function UsersAdmin({ currentUserId }) {
+export function UsersAdmin({ currentUserId, plans }) {
   const [state, setState] = useState({ status: 'loading', usuarios: [] });
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
@@ -100,6 +102,7 @@ export function UsersAdmin({ currentUserId }) {
     }
   }
 
+  const axisAccess = axisAccessByUser(plans);
   const totalUsuarios = state.usuarios.length;
   const totalAdmins = state.usuarios.filter((usuario) => usuario.papelAdmin).length;
   return <div className="page">
@@ -123,8 +126,8 @@ export function UsersAdmin({ currentUserId }) {
       : state.status === 'error' ? <Empty title="Não foi possível carregar os usuários" action={<Button onClick={reload}>Tentar novamente</Button>} />
       : !state.usuarios.length ? <Empty title="Nenhum usuário cadastrado" />
       : <div className="table-scroll"><table className="annual-table">
-          <thead><tr><th scope="col">Nome</th><th scope="col">E-mail</th><th scope="col">Papel</th><th scope="col" aria-label="Ações" /></tr></thead>
-          <tbody>{state.usuarios.map((usuario) => editingId === usuario.id ? <tr key={usuario.id}><td colSpan={4}>
+          <thead><tr><th scope="col">Nome</th><th scope="col">E-mail</th><th scope="col">Papel</th><th scope="col">Acesso por eixo</th><th scope="col" aria-label="Ações" /></tr></thead>
+          <tbody>{state.usuarios.map((usuario) => editingId === usuario.id ? <tr key={usuario.id}><td colSpan={5}>
             <form className="user-edit-form" onSubmit={(event) => handleUpdate(event, usuario)}>
               <div className="form-grid three">
                 {/* eslint-disable-next-line jsx-a11y/no-autofocus -- formulário revelado pelo clique em "Editar" */}
@@ -139,6 +142,9 @@ export function UsersAdmin({ currentUserId }) {
             <td>{usuario.nome}</td>
             <td>{usuario.email}</td>
             <td><Badge tone={usuario.papelAdmin ? 'blue' : 'neutral'}>{usuario.papelAdmin ? 'Administrador' : 'Padrão'}</Badge></td>
+            <td className="axis-access-cell">{usuario.papelAdmin ? <span className="hint">Acesso total</span> : (axisAccess.get(usuario.id) || []).length
+              ? <ul>{axisAccess.get(usuario.id).map((entry) => <li key={`${entry.planId}:${entry.axis}:${entry.role}`}><strong>{AXIS_ROLE_LABELS[entry.role]}</strong> · <a href={`#${planUrl(entry.planId)}`}>{entry.plan} · {entry.axis}</a></li>)}</ul>
+              : <span className="hint">Nenhum eixo atribuído</span>}</td>
             <td className="table-row-actions">
               <button type="button" className="icon-button" aria-label={`Editar ${usuario.nome}`} onClick={() => setEditingId(usuario.id)}><Icon name="edit" size={15} /></button>
               {usuario.id !== currentUserId && <button type="button" className="icon-button" aria-label={`Remover ${usuario.nome}`} disabled={busyId === usuario.id} onClick={() => handleRemove(usuario)}><Icon name="close" size={15} /></button>}

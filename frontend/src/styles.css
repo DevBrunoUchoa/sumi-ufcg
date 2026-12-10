@@ -1323,3 +1323,6 @@ html[data-alto-contraste="true"] .accessibility-toggle[aria-pressed="true"] { co
 .history-filter { max-width: 360px; margin-bottom: var(--spacing-scale-2x); }
 .action-history { margin-top: var(--spacing-scale-5x); }
 .timeline-meta .timeline-action { font-size: var(--font-size-scale-down-01); }
+
+.axis-access-cell ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--spacing-scale-half); font-size: var(--font-size-scale-base); }
+.axis-access-cell .hint { font-size: var(--font-size-scale-base); }

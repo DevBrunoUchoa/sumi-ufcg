@@ -235,10 +235,11 @@ export function StructureForm({ plan, onClose, onSave }) {
     setObjectives((current) => current.filter((objective) => objective.id !== id));
   };
   const addAxis = () => {
-    const axis = { id: uid(), code: '', name: '', color: '#2f78a5', ownerUnit: '', managerIds: [], reviewerIds: [], customGrants: [] };
+    const axis = { id: uid(), code: '', name: '', color: '#2f78a5', ownerUnit: '', managerIds: [], reviewerIds: [], customGrants: [], locked: false };
     setAxes((current) => [...current, axis]);
     setEditingAxes((current) => new Set(current).add(axis.id));
   };
+  const setAllLocked = (locked) => setAxes((current) => current.map((axis) => ({ ...axis, locked })));
   const addObjective = (axisId) => setObjectives((current) => [...current, { id: uid(), axisId, code: '', title: '' }]);
   const toggleEditing = (id) => setEditingAxes((current) => {
     const next = new Set(current);
@@ -248,7 +249,7 @@ export function StructureForm({ plan, onClose, onSave }) {
   const idsDeUsuariosVisiveis = new Set(usuarios.map((usuario) => usuario.id));
   const idsSelecionados = (ids) => usuariosCarregados ? ids.filter((id) => idsDeUsuariosVisiveis.has(id)) : ids;
   return <Modal title="Estrutura do planejamento" subtitle={plan.name} onClose={onClose} wide><form onSubmit={submit}><div className="form-body">
-    <div className="section-heading"><div><h3>Eixos</h3><p className="hint">Organize os objetivos dentro de cada eixo para facilitar o acompanhamento.</p></div><Button icon="plus" onClick={addAxis}>Adicionar eixo</Button></div>
+    <div className="section-heading"><div><h3>Eixos</h3><p className="hint">Organize os objetivos dentro de cada eixo para facilitar o acompanhamento.</p></div><div className="axis-lock-bulk">{axes.length > 0 && (axes.every((axis) => axis.locked) ? <Button variant="tertiary" icon="lock" onClick={() => setAllLocked(false)}>Desbloquear todos os eixos</Button> : <Button variant="tertiary" icon="lock" onClick={() => setAllLocked(true)}>Bloquear todos os eixos</Button>)}<Button icon="plus" onClick={addAxis}>Adicionar eixo</Button></div></div>
     {!axes.length && <p className="hint">Nenhum eixo cadastrado. Adicione o primeiro eixo para começar.</p>}
     <div className="structure-list axis-list">{axes.map((axis) => {
       const axisObjectives = objectives.filter((objective) => objective.axisId === axis.id);
@@ -268,6 +269,7 @@ export function StructureForm({ plan, onClose, onSave }) {
             <p className="axis-meta">
               {axis.ownerUnit ? `Unidade responsável: ${axis.ownerUnit}` : 'Unidade responsável não definida'}
               {axis.managerIds?.length ? ` · ${axis.managerIds.length} gestor(es)` : ''}
+              {axis.locked && <span className="axis-lock-badge"> · Bloqueado para alterações</span>}
             </p>
             <div className="axis-actions">
               <Button variant="tertiary" icon="edit" aria-label={`${editing ? 'Concluir edição do eixo' : 'Editar eixo'} ${axis.code || 'novo'}`} onClick={() => toggleEditing(axis.id)}>
@@ -281,6 +283,7 @@ export function StructureForm({ plan, onClose, onSave }) {
         </div>
         {editing && <div className="axis-editor">
           <div className="form-grid axis-fields"><Field label="Código do eixo"><Input aria-label="Código do eixo" value={axis.code} onChange={(event) => updateAxis(axis.id, 'code', event.target.value)} placeholder="1" /></Field><Field label="Nome do eixo"><Input aria-label="Nome do eixo" value={axis.name} onChange={(event) => updateAxis(axis.id, 'name', event.target.value)} placeholder="Nome do eixo" /></Field><Field label="Unidade responsável"><Input aria-label="Unidade responsável pelo eixo" value={axis.ownerUnit} onChange={(event) => updateAxis(axis.id, 'ownerUnit', event.target.value)} placeholder="Unidade responsável" /></Field><Field label="Cor"><Input aria-label={`Cor do eixo ${axis.code || 'novo'}`} type="color" value={axis.color} onChange={(event) => updateAxis(axis.id, 'color', event.target.value)} /></Field></div>
+          <div className="axis-lock-toggle"><label><input type="checkbox" checked={Boolean(axis.locked)} onChange={(event) => updateAxis(axis.id, 'locked', event.target.checked)} /> Bloquear alterações neste eixo (período de adequação)</label><p className="hint">Enquanto marcado, Gestores e Responsáveis só consultam o eixo. Somente o Administrador Estratégico pode desbloquear.</p></div>
           <div className="axis-user-pickers"><AxisUserPicker label="Gestor do eixo" permissions={PERMISSOES_DO_PERFIL.gestor} usuarios={usuarios} selectedIds={idsSelecionados(axis.managerIds || [])} onToggle={(userId) => toggleAxisUser(axis.id, 'managerIds', userId)} /><AxisUserPicker label="Responsável pelo eixo" permissions={PERMISSOES_DO_PERFIL.responsavel} usuarios={usuarios} selectedIds={idsSelecionados(axis.reviewerIds || [])} onToggle={(userId) => toggleAxisUser(axis.id, 'reviewerIds', userId)} /></div>
           <div className="axis-objectives-heading"><div><h5>Objetivos do eixo</h5></div><Button icon="plus" aria-label={`Adicionar objetivo ao eixo ${axis.code || 'novo'}`} onClick={() => addObjective(axis.id)}>Adicionar objetivo</Button></div>
           {!axisObjectives.length && <p className="hint">Nenhum objetivo cadastrado neste eixo.</p>}

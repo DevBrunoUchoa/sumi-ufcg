@@ -113,6 +113,7 @@ export async function montarWorkspace(sessao: SessaoUsuario): Promise<Workspace>
         color: String(d.color ?? "#2f78a5"),
         ownerUnit: String(d.ownerUnit ?? ""),
         managerIds: Array.isArray(d.managerIds) ? d.managerIds : [],
+        locked: Boolean(d.locked),
         reviewerIds: Array.isArray(d.reviewerIds) ? d.reviewerIds : [],
         customGrants: Array.isArray(d.customGrants)
           ? d.customGrants.filter(
@@ -320,6 +321,19 @@ function exigir(autorizado: boolean, mensagem: string): void {
   if (!autorizado) throw new HttpError(403, mensagem);
 }
 
+const PERMISSOES_DE_ESCRITA = [
+  "plan.manage", "item.edit", "action.manage", "stage.update", "indicator.edit_target", "result.create",
+  "risk.manage", "history.comment", "item.submit", "item.review", "item.attach", "item.create", "action.create", "action.assign",
+];
+
+const MENSAGEM_EIXO_TRAVADO = (eixo: string) =>
+  `O eixo ${eixo} está bloqueado para alterações durante o período de adequação. Somente o Administrador Estratégico pode desbloquear.`;
+
+/** Sessão sem as permissões de escrita — usada nos eixos travados, para que as checagens já existentes barrem qualquer alteração real. */
+function sessaoSomenteLeitura(sessao: SessaoUsuario): SessaoUsuario {
+  return { ...sessao, grants: sessao.grants.filter((g) => !PERMISSOES_DE_ESCRITA.includes(g.permission)) };
+}
+
 function recursoDoItem(planId: string, axisId: string, itemId: string) {
   return { planId, axisId, itemId };
 }
@@ -410,11 +424,19 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
 
   const eixosAtuais = [...noPorId.values()].filter((no) => no.no_pai_id === plano.id && no.nivel === 0);
   const eixosAtuaisPorId = new Map(eixosAtuais.map((no) => [no.id, no]));
+  const ehAdminEstrategico = pode(sessao, "model.manage");
+  const eixosTravados = new Map(eixosAtuais.filter((no) => Boolean((no.dados as { locked?: unknown }).locked)).map((no) => [no.id, String((no.dados as { code?: unknown }).code ?? "")]));
+  // O cadastro de eixos só carrega `locked` do Administrador Estratégico; para os
+  // demais (e para clientes que omitem o campo) vale o que já está gravado.
+  const travaEfetiva = (axis: Plan["axes"][number]): boolean =>
+    ehAdminEstrategico && axis.locked !== undefined ? axis.locked : eixosTravados.has(axis.id);
+  const tentouMudarTrava = plano.axes.some((axis) => axis.locked !== undefined && eixosAtuaisPorId.has(axis.id) && axis.locked !== eixosTravados.has(axis.id));
+  exigir(!tentouMudarTrava || ehAdminEstrategico, "Somente o Administrador Estratégico pode bloquear ou desbloquear eixos.");
   const eixoMudou =
     eixosAtuais.length !== plano.axes.length ||
     plano.axes.some((axis, index) => {
       const atual = eixosAtuaisPorId.get(axis.id);
-      const dadosNovos = { code: axis.code, name: axis.name, color: axis.color, ownerUnit: axis.ownerUnit, managerIds: axis.managerIds, reviewerIds: axis.reviewerIds, customGrants: axis.customGrants };
+      const dadosNovos = { code: axis.code, name: axis.name, color: axis.color, ownerUnit: axis.ownerUnit, managerIds: axis.managerIds, reviewerIds: axis.reviewerIds, customGrants: axis.customGrants, locked: travaEfetiva(axis) };
       // customGrants foi adicionado depois (PR #17) e nunca foi retroagido
       // nas linhas já gravadas — "ausente" ali é equivalente a "[]" aqui, não
       // uma mudança real. Sem essa normalização, diferente() via JSON.stringify
@@ -422,11 +444,14 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
       // true para qualquer eixo antigo (mascarado até agora porque só quem
       // já tinha plan.manage gravava no workspace).
       const customGrantsAtuais = Array.isArray(atual?.dados.customGrants) ? atual.dados.customGrants : [];
-      const dadosAtuais = atual && { ...atual.dados, customGrants: customGrantsAtuais };
+      const dadosAtuais = atual && { ...atual.dados, customGrants: customGrantsAtuais, locked: Boolean(atual.dados.locked) };
       return !atual || atual.ordem !== index || diferente(dadosAtuais, dadosNovos);
     });
   if (eixoMudou) {
     exigir(pode(sessao, "plan.manage", { planId: plano.id }), "Sem permissão para editar a estrutura deste planejamento");
+    if (!ehAdminEstrategico && eixosTravados.size > 0) {
+      throw new HttpError(403, MENSAGEM_EIXO_TRAVADO([...eixosTravados.values()].join(", ")));
+    }
     await noPlanoRepo.upsertLote(
       plano.axes.map((axis, index) => ({
         id: axis.id,
@@ -434,7 +459,7 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
         noPaiId: plano.id,
         nivel: 0,
         ordem: index,
-        dados: { code: axis.code, name: axis.name, color: axis.color, ownerUnit: axis.ownerUnit, managerIds: axis.managerIds, reviewerIds: axis.reviewerIds, customGrants: axis.customGrants },
+        dados: { code: axis.code, name: axis.name, color: axis.color, ownerUnit: axis.ownerUnit, managerIds: axis.managerIds, reviewerIds: axis.reviewerIds, customGrants: axis.customGrants, locked: travaEfetiva(axis) },
       })),
     );
     const idsNovos = new Set(plano.axes.map((axis) => axis.id));
@@ -463,6 +488,8 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
       ...objetivosAlterados.map((objective) => objective.axisId),
       ...objetivosRemovidos.map((no) => no.no_pai_id).filter((id): id is string => Boolean(id)),
     ]);
+    const travado = !ehAdminEstrategico ? [...eixosEnvolvidos].find((axisId) => eixosTravados.has(axisId)) : undefined;
+    if (travado) throw new HttpError(403, MENSAGEM_EIXO_TRAVADO(eixosTravados.get(travado) ?? ""));
     const temPermissaoPorEixo = [...eixosEnvolvidos].every((axisId) => pode(sessao, "item.edit", { planId: plano.id, axisId }));
     exigir(temPermissaoPorEixo || pode(sessao, "plan.manage", { planId: plano.id }), "Sem permissão para editar a estrutura deste planejamento");
     const contadorPorEixo = new Map<string, number>();
@@ -528,7 +555,7 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
   // e o incremento do contador de cada item acontecem de forma síncrona,
   // antes do primeiro await de salvarItem, então Promise.all(...map(...))
   // os executa na mesma ordem determinística que o loop sequencial fazia.
-  await Promise.all(itensParaGravar.map(({ row: atual, item }) => salvarItem(sessao, plano, atual, item, contadorItensPorObjetivo, {
+  await Promise.all(itensParaGravar.map(({ row: atual, item }) => salvarItemRespeitandoTrava(!ehAdminEstrategico && eixosTravados.has(item.axisId) ? eixosTravados.get(item.axisId) : undefined, sessao, plano, atual, item, contadorItensPorObjetivo, {
       indicadorAntigo: estadoAntigo.indicadorPorItem.get(item.id),
       acoesAntigas: estadoAntigo.acoesPorItem.get(item.id) ?? [],
       etapasAntigasPorAcao: estadoAntigo.etapasPorAcao,
@@ -553,6 +580,11 @@ async function salvarPlano(sessao: SessaoUsuario, plano: Plan, noPorId: Map<stri
   const idsNovos = new Set(plano.items.map((item) => item.id));
   const itensRemovidos = itensAtuais.filter((no) => !idsNovos.has(no.id));
   if (itensRemovidos.length > 0) {
+    const removidoTravado = !ehAdminEstrategico ? itensRemovidos.find((no) => eixosTravados.has(objetivosAtuaisPorId.get(no.no_pai_id ?? "")?.no_pai_id ?? "")) : undefined;
+    if (removidoTravado) {
+      const eixoId = objetivosAtuaisPorId.get(removidoTravado.no_pai_id ?? "")?.no_pai_id ?? "";
+      throw new HttpError(403, MENSAGEM_EIXO_TRAVADO(eixosTravados.get(eixoId) ?? ""));
+    }
     exigir(pode(sessao, "item.edit", { planId: plano.id }), "Sem permissão para remover itens deste planejamento");
     await noPlanoRepo.removerLote(itensRemovidos.map((no) => no.id));
   }
@@ -600,6 +632,17 @@ async function notificarResponsaveisDeSubmissao(plano: Plan, itens: Item[]): Pro
       );
     }),
   );
+}
+
+/** Em eixo travado o item é salvo sem permissões de escrita; um 403 vira a mensagem da trava. */
+async function salvarItemRespeitandoTrava(codigoEixoTravado: string | undefined, sessao: SessaoUsuario, ...args: Parameters<typeof salvarItem> extends [unknown, ...infer R] ? R : never): Promise<void> {
+  if (codigoEixoTravado === undefined) return salvarItem(sessao, ...args);
+  try {
+    await salvarItem(sessaoSomenteLeitura(sessao), ...args);
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 403) throw new HttpError(403, MENSAGEM_EIXO_TRAVADO(codigoEixoTravado));
+    throw err;
+  }
 }
 
 async function salvarItem(

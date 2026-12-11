@@ -1329,3 +1329,12 @@ html[data-alto-contraste="true"] .accessibility-toggle[aria-pressed="true"] { co
 .app-crash-details { text-align: left; max-width: 100%; margin-top: var(--spacing-scale-2x); }
 .app-crash-details summary { cursor: pointer; color: var(--primary-strong); }
 .app-crash-details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-scale-down-01); background: var(--surface-soft); padding: var(--spacing-scale-2x); border-radius: 4px; }
+
+/* Trava de eixos (período de adequação) */
+.axis-lock-notice { display: flex; align-items: flex-start; gap: var(--spacing-scale-base); margin: var(--spacing-scale-2x) 0; padding: var(--spacing-scale-base) var(--spacing-scale-2x); border: 1px solid var(--yellow-vivid-20, #e6c100); border-left-width: 4px; border-radius: 4px; background: var(--yellow-vivid-5, #fff8dc); color: var(--gray-80, #333); font-size: var(--font-size-scale-base); }
+.axis-lock-notice svg { margin-top: 3px; flex: none; }
+.axis-lock-toggle { margin: var(--spacing-scale-2x) 0; }
+.axis-lock-toggle label { font-weight: 600; cursor: pointer; }
+.axis-lock-toggle .hint { margin: 4px 0 0; }
+.axis-lock-badge { font-weight: 600; }
+.axis-lock-bulk { display: flex; flex-wrap: wrap; gap: var(--spacing-scale-base); align-items: center; }

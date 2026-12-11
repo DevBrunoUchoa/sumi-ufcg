@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Field, Icon } from '../ui.jsx';
+import { PasswordInput } from './PasswordInput.jsx';
 import { redefinirSenha, solicitarRedefinicaoSenha } from './password-reset-client.js';
 import { useTranslation } from '../i18n/context.jsx';
 import { alterarMinhaSenha } from '../usuarios-client.js';
@@ -102,8 +103,8 @@ export function ResetPasswordPage({ token }) {
           <div className="form-body">
             <h1>{t('resetPassword.title')}</h1>
             {/* eslint-disable-next-line jsx-a11y/no-autofocus -- primeiro campo do formulário */}
-            <Field label={t('resetPassword.newPasswordLabel')} help={t('resetPassword.newPasswordHelp')}><input type="password" required minLength={8} autoFocus autoComplete="new-password" disabled={loading} value={senha} onChange={(event) => setSenha(event.target.value)} /></Field>
-            <Field label={t('resetPassword.confirmPasswordLabel')}><input type="password" required minLength={8} autoComplete="new-password" disabled={loading} value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} /></Field>
+            <Field label={t('resetPassword.newPasswordLabel')} help={t('resetPassword.newPasswordHelp')}><PasswordInput required minLength={8} autoFocus autoComplete="new-password" disabled={loading} value={senha} onChange={(event) => setSenha(event.target.value)} /></Field>
+            <Field label={t('resetPassword.confirmPasswordLabel')}><PasswordInput required minLength={8} autoComplete="new-password" disabled={loading} value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} /></Field>
             {error && <p role="alert" className="form-error">{error}</p>}
           </div>
           <div className="form-end">
@@ -156,9 +157,9 @@ export function ChangePasswordPage() {
         <form className="login-form" onSubmit={submit}>
           <div className="form-body">
             <h1>{t('changePassword.title')}</h1>
-            <Field label={t('changePassword.currentLabel')}><input type="password" required autoComplete="current-password" disabled={loading} value={atual} onChange={(event) => setAtual(event.target.value)} /></Field>
-            <Field label={t('resetPassword.newPasswordLabel')} help={t('resetPassword.newPasswordHelp')}><input type="password" required minLength={8} autoComplete="new-password" disabled={loading} value={senha} onChange={(event) => setSenha(event.target.value)} /></Field>
-            <Field label={t('resetPassword.confirmPasswordLabel')}><input type="password" required minLength={8} autoComplete="new-password" disabled={loading} value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} /></Field>
+            <Field label={t('changePassword.currentLabel')}><PasswordInput required autoComplete="current-password" disabled={loading} value={atual} onChange={(event) => setAtual(event.target.value)} /></Field>
+            <Field label={t('resetPassword.newPasswordLabel')} help={t('resetPassword.newPasswordHelp')}><PasswordInput required minLength={8} autoComplete="new-password" disabled={loading} value={senha} onChange={(event) => setSenha(event.target.value)} /></Field>
+            <Field label={t('resetPassword.confirmPasswordLabel')}><PasswordInput required minLength={8} autoComplete="new-password" disabled={loading} value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} /></Field>
             {error && <p role="alert" className="form-error">{error}</p>}
           </div>
           <div className="form-end">

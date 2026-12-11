@@ -45,6 +45,8 @@ const axisSchema = z.object({
   // default([]) em vez de obrigatório: clientes com cache antigo (sem esse
   // campo ainda) durante o rollout do deploy não devem ter o PUT rejeitado.
   customGrants: z.array(axisCustomGrantSchema).default([]),
+  // Opcional: cliente que não conhece o campo não pode destravar o eixo por omissão.
+  locked: z.boolean().optional(),
 });
 
 const objectiveSchema = z.object({

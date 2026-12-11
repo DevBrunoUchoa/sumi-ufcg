@@ -41,6 +41,8 @@ export interface Axis {
   reviewerIds: string[];
   /** Permissões avulsas por usuário neste eixo — ver PERMISSOES_CONCEDIVEIS_POR_EIXO. */
   customGrants: AxisCustomGrant[];
+  /** Eixo travado para alterações (período de adequação); só o Administrador Estratégico muda. */
+  locked?: boolean;
 }
 
 export interface Objective {

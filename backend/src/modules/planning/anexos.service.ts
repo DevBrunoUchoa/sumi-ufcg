@@ -49,14 +49,14 @@ function sanitizarNomeArquivo(nome: string): string {
   return nome.normalize("NFKD").replace(/[^\w.\-]+/g, "_").slice(-140);
 }
 
-async function resolverRecursoDoItem(itemId: string): Promise<{ planId: string; axisId: string; itemId: string }> {
+async function resolverRecursoDoItem(itemId: string): Promise<{ planId: string; axisId: string; itemId: string; eixoTravado: boolean }> {
   const item = await noPlanoRepo.buscarPorId(itemId);
   if (!item || item.nivel !== 2) throw new HttpError(404, "Item não encontrado");
   const objetivo = item.no_pai_id ? await noPlanoRepo.buscarPorId(item.no_pai_id) : null;
   if (!objetivo) throw new HttpError(404, "Objetivo do item não encontrado");
   const eixo = objetivo.no_pai_id ? await noPlanoRepo.buscarPorId(objetivo.no_pai_id) : null;
   if (!eixo || !eixo.no_pai_id) throw new HttpError(404, "Eixo do item não encontrado");
-  return { planId: eixo.no_pai_id, axisId: eixo.id, itemId };
+  return { planId: eixo.no_pai_id, axisId: eixo.id, itemId, eixoTravado: Boolean((eixo.dados as { locked?: unknown }).locked) };
 }
 
 /**
@@ -71,12 +71,14 @@ async function planoPublicado(planId: string): Promise<boolean> {
   return dados?.status === "published";
 }
 
-async function podeVerAnexos(sessao: SessaoUsuario, recurso: { planId: string; axisId: string; itemId: string }): Promise<boolean> {
+async function podeVerAnexos(sessao: SessaoUsuario, recurso: { planId: string; axisId: string; itemId: string; eixoTravado?: boolean }): Promise<boolean> {
   if (pode(sessao, "plan.read_internal", recurso)) return true;
   return (await planoPublicado(recurso.planId)) && pode(sessao, "plan.read_published", recurso);
 }
 
-function podeGerenciarAnexos(sessao: SessaoUsuario, recurso: { planId: string; axisId: string; itemId: string }): boolean {
+function podeGerenciarAnexos(sessao: SessaoUsuario, recurso: { planId: string; axisId: string; itemId: string; eixoTravado?: boolean }): boolean {
+  // Eixo travado (período de adequação): só o Administrador Estratégico mexe em anexos.
+  if (recurso.eixoTravado && !pode(sessao, "model.manage")) return false;
   return (
     pode(sessao, "stage.update", recurso) ||
     pode(sessao, "result.create", recurso) ||

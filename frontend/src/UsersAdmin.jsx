@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PasswordInput } from './auth/PasswordInput.jsx';
 import { Badge, Button, Empty, Field, Icon, Input } from './ui.jsx';
 import { atualizarUsuario, criarUsuario, listarUsuarios, removerUsuario } from './admin-client.js';
 import { AXIS_ROLE_LABELS, axisAccessByUser } from './planning/axis-access.js';
@@ -117,7 +118,7 @@ export function UsersAdmin({ currentUserId, plans }) {
         {/* eslint-disable-next-line jsx-a11y/no-autofocus -- formulário revelado pelo clique em "Novo usuário" */}
         <Field label="Nome"><Input name="nome" required maxLength={120} autoFocus /></Field>
         <Field label="E-mail"><Input name="email" type="email" required maxLength={180} /></Field>
-        <Field label="Senha provisória"><Input name="senha" type="password" required minLength={8} placeholder="Mínimo 8 caracteres" /></Field>
+        <Field label="Senha provisória"><PasswordInput name="senha" required minLength={8} placeholder="Mínimo 8 caracteres" autoComplete="new-password" /></Field>
       </div>
       <label className="checkbox-field"><input name="papelAdmin" type="checkbox" /> Administrador Estratégico (acesso total)</label>
       <div className="form-end"><Button onClick={() => { setCreating(false); setError(''); }}>Cancelar</Button><Button type="submit" variant="primary">Criar usuário</Button></div>
@@ -133,7 +134,7 @@ export function UsersAdmin({ currentUserId, plans }) {
                 {/* eslint-disable-next-line jsx-a11y/no-autofocus -- formulário revelado pelo clique em "Editar" */}
                 <Field label="Nome"><Input name="nome" required maxLength={120} defaultValue={usuario.nome} autoFocus /></Field>
                 <Field label="E-mail"><Input value={usuario.email} disabled /></Field>
-                <Field label="Nova senha (opcional)" help="Deixe em branco para manter a atual."><Input name="senha" type="password" minLength={8} /></Field>
+                <Field label="Nova senha (opcional)" help="Deixe em branco para manter a atual."><PasswordInput name="senha" minLength={8} autoComplete="new-password" /></Field>
               </div>
               <label className="checkbox-field"><input name="papelAdmin" type="checkbox" defaultChecked={usuario.papelAdmin} /> Administrador Estratégico (acesso total)</label>
               <div className="form-end"><Button onClick={() => { setEditingId(null); setError(''); }}>Cancelar</Button><Button type="submit" variant="primary" disabled={busyId === usuario.id}>Salvar</Button></div>

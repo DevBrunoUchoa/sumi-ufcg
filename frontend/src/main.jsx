@@ -28,6 +28,8 @@ import './planning/dashboard.css';
 import { AppShell } from './layout/AppShell.jsx';
 import { PublicHome, PlanTargetsSummary, InformationPage } from './layout/PublicPages.jsx';
 import { loginUrl, safeReturnPath } from './auth/navigation.js';
+import { canWithAxisLock } from './planning/axis-lock.js';
+import { AxisLockNotice } from './planning/AxisLockNotice.jsx';
 import './layout/layout.css';
 import './layout/theme.css';
 
@@ -193,8 +195,9 @@ function AppGate() {
 
 function App({ auth }) {
   const session = auth.session || PUBLIC_SESSION;
-  const { can } = auth;
   const [data, setData] = useState(EMPTY_WORKSPACE);
+  // Eixo travado (período de adequação): a interface deixa de oferecer escrita nele a quem não é Administrador Estratégico.
+  const can = canWithAxisLock(auth.can, data.plans);
   const savedData = useRef(EMPTY_WORKSPACE);
   const saveTimer = useRef(null);
   const activeSave = useRef(Promise.resolve());
@@ -541,6 +544,7 @@ function PlanExplorer({ plan, actor, can, route, onModal, changeItem, onImportPl
   const toggle = (key) => setExpanded((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
   const resetFilters = () => { setSearch(''); setOwner(''); setStatus(''); };
   return <div className="plan-page"><div className="plan-page-heading"><div><a className="back-link" href="#/planejamentos">← Todos os planejamentos</a><div className="title-line"><h1>{plan.shortName} <span>{plan.start}–{plan.end}</span></h1>{!(plan.type === 'PDI' && plan.status === 'published') && <Badge tone={plan.status === 'published' ? 'green' : 'neutral'}>{plan.status === 'published' ? 'Publicado' : 'Rascunho'}</Badge>}</div><p>{plan.name}</p></div>{can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan)) && <div className="heading-actions"><PlanPublication plan={plan} onPublish={onPublish} /><Button icon="layers" onClick={() => onModal({ type: 'structure' })}>Estrutura</Button><ImportacaoPlanilha planId={plan.id} onImport={onImportPlanilha} />{plan.objectives.length > 0 && <Button variant="primary" icon="plus" onClick={() => onModal({ type: 'item' })}>Adicionar {plan.template.labels.item.toLowerCase()}</Button>}</div>}{!can(PERMISSIONS.MANAGE_PLAN, resourceFor(plan)) && plan.axes.some((axis) => can(PERMISSIONS.CREATE_ITEM, { planId: plan.id, axisId: axis.id }) && plan.objectives.some((objective) => objective.axisId === axis.id)) && <div className="heading-actions"><Button variant="primary" icon="plus" onClick={() => onModal({ type: 'item' })}>Adicionar {plan.template.labels.item.toLowerCase()}</Button></div>}</div>
+    <AxisLockNotice plan={plan} canUnlock={can(PERMISSIONS.MANAGE_MODEL)} />
     <div className="explorer"><aside className="plan-tree" aria-label="Estrutura do plano"><div className="tree-heading"><h2>Estrutura do plano</h2><span>{plan.items.length} itens</span></div><Input id="input-search-medium" size="medium" type="search" aria-label="Buscar no plano" placeholder="Buscar no plano…" value={search} onChange={(event) => setSearch(event.target.value)} /><div className="tree-filters">
       <Select
         aria-label="Filtrar responsável"

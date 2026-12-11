@@ -443,6 +443,70 @@ describe("salvarWorkspace — Gestor adiciona iniciativas e ações e atribui re
     await expect(salvarWorkspace(gestor(), workspaceCom([item([acao("1", "Ação existente", ["u-1"])])]))).resolves.toBeUndefined();
     await expect(salvarWorkspace(gestor(), workspaceCom([item([acao("1", "Ação existente")])]))).rejects.toMatchObject({ status: 403 });
   });
+
+  describe("eixo travado (período de adequação)", () => {
+    const comEtapa = (titulo: string) => ({ ...acao("1", "Ação existente"), tasks: [{ id: "e1", title: titulo, status: "not_started" as const, deadline: "", justification: "", partners: "", progress: 0, notes: "" }] });
+    const administrador: SessaoUsuario = {
+      authenticated: true,
+      user: { id: "admin", name: "Admin", email: null }, roles: [],
+      grants: ["plan.read_internal", "plan.manage", "model.manage", "item.edit", "action.manage", "stage.update", "history.comment"].map((permission) => ({ permission, scope: { type: "global" as const } })),
+    } as SessaoUsuario;
+    const travar = async () => {
+      const rows = (await noPlanoRepo.listarTodos()) as { id: string; dados: Record<string, unknown> }[];
+      rows.find((row) => row.id === axisId)!.dados.locked = true;
+      (etapaRepo.listarTodos as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: "e1", acao_id: "1", titulo: "Etapa", situacao: "not_started", prazo: null, justificativa: "", parceiros: "", ordem: 0 }]);
+    };
+    const comEixoTravadoNoWorkspace = (locked: boolean | undefined, items: ItemDoPlano[]) => {
+      const ws = workspaceCom(items);
+      ws.plans[0]!.axes[0] = { ...ws.plans[0]!.axes[0]!, locked };
+      return ws;
+    };
+
+    it("barra o Gestor de alterar uma etapa em eixo travado, com mensagem da trava", async () => {
+      await travar();
+      await expect(salvarWorkspace(gestor(["stage.update"]), workspaceCom([item([comEtapa("Etapa renomeada")])]))).rejects.toMatchObject({ status: 403, message: expect.stringContaining("bloqueado") });
+    });
+
+    it("barra criar iniciativa e adicionar ação em eixo travado", async () => {
+      await travar();
+      const nova = item([], { id: "i-novo", code: "8.1.2" });
+      await expect(salvarWorkspace(gestor(["item.create", "action.create"]), workspaceCom([item([comEtapa("Etapa")]), nova]))).rejects.toMatchObject({ status: 403 });
+      await expect(salvarWorkspace(gestor(["action.create"]), workspaceCom([item([comEtapa("Etapa"), acao("2", "Ação nova")])]))).rejects.toMatchObject({ status: 403 });
+    });
+
+    it("salvar sem alterar nada em eixo travado continua funcionando", async () => {
+      await travar();
+      await expect(salvarWorkspace(gestor(["stage.update"]), workspaceCom([item([comEtapa("Etapa")])]))).resolves.toBeUndefined();
+    });
+
+    it("o Administrador Estratégico altera normalmente um eixo travado", async () => {
+      await travar();
+      await expect(salvarWorkspace(administrador, workspaceCom([item([comEtapa("Etapa renomeada")])]))).resolves.toBeUndefined();
+    });
+
+    it("só o Administrador Estratégico trava e destrava: grava locked para ele e nega para quem só tem plan.manage", async () => {
+      await expect(salvarWorkspace(administrador, comEixoTravadoNoWorkspace(true, [item([acao("1", "Ação existente")])]))).resolves.toBeUndefined();
+      const lote = (noPlanoRepo.upsertLote as ReturnType<typeof vi.fn>).mock.calls.flatMap(([rows]) => rows as { id: string; dados: Record<string, unknown> }[]);
+      expect(lote.find((row) => row.id === axisId)?.dados.locked).toBe(true);
+
+      const soPlanManage: SessaoUsuario = { ...administrador, grants: administrador.grants.filter((g) => g.permission !== "model.manage") };
+      await expect(salvarWorkspace(soPlanManage, comEixoTravadoNoWorkspace(true, [item([acao("1", "Ação existente")])]))).rejects.toMatchObject({ status: 403 });
+    });
+
+    it("quem não é Administrador Estratégico não consegue destravar enviando locked:false", async () => {
+      await travar();
+      const soPlanManage: SessaoUsuario = { ...administrador, grants: administrador.grants.filter((g) => g.permission !== "model.manage") };
+      await expect(salvarWorkspace(soPlanManage, comEixoTravadoNoWorkspace(false, [item([comEtapa("Etapa")])]))).rejects.toMatchObject({ status: 403, message: expect.stringContaining("Administrador Estratégico") });
+    });
+
+    it("cliente que omite locked não destrava o eixo (o Administrador não vê mudança)", async () => {
+      await travar();
+      (noPlanoRepo.upsertLote as ReturnType<typeof vi.fn>).mockClear();
+      await expect(salvarWorkspace(administrador, comEixoTravadoNoWorkspace(undefined, [item([comEtapa("Etapa")])]))).resolves.toBeUndefined();
+      const lote = (noPlanoRepo.upsertLote as ReturnType<typeof vi.fn>).mock.calls.flatMap(([rows]) => rows as { id: string; dados: Record<string, unknown> }[]);
+      expect(lote.filter((row) => row.id === axisId)).toEqual([]);
+    });
+  });
 });
 
 describe("removerPlano", () => {

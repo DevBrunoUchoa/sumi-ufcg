@@ -1,4 +1,6 @@
 import { gerarHashSenha, verificarSenha } from "../../lib/password.js";
+import { escaparHtml } from "../../lib/html.js";
+import { LimitadorTentativas } from "../../lib/rate-limit.js";
 import { HttpError } from "../../lib/http-error.js";
 import { logger } from "../../lib/logger.js";
 import { env } from "../../config/env.js";
@@ -104,12 +106,46 @@ export function montarSessao(usuario: Usuario | null, eixos: EixoParaConcessoes[
   };
 }
 
+// Freio de força bruta: 10 falhas de senha por e-mail a cada 15 min, e no
+// máximo 5 pedidos de redefinição por e-mail por hora (evita encher a caixa
+// de alguém). Chave por e-mail porque atrás do proxy institucional o IP é
+// o mesmo para todos.
+const falhasDeLogin = new LimitadorTentativas(10, 15 * 60 * 1000);
+const pedidosDeRedefinicao = new LimitadorTentativas(5, 60 * 60 * 1000);
+// Hash descartável: mantém o tempo de resposta de "e-mail inexistente"
+// parecido com o de "senha errada" (não revela quais e-mails existem).
+const HASH_FALSO = gerarHashSenha("sumi-hash-falso");
+
+// Cache curto da lista de eixos, usada em TODA requisição autenticada para
+// calcular as concessões (managerIds/reviewerIds). Os eixos só mudam ao salvar
+// a estrutura (que chama invalidarCacheDeEixos); o TTL limita a defasagem em
+// outras instâncias a poucos segundos.
+const TTL_CACHE_EIXOS_MS = 5_000;
+let cacheEixos: { carregadoEm: number; eixos: Awaited<ReturnType<typeof eixoRepository.listarTodos>> } | null = null;
+
+export function invalidarCacheDeEixos(): void {
+  cacheEixos = null;
+}
+
+async function eixosParaConcessoes() {
+  if (cacheEixos && Date.now() - cacheEixos.carregadoEm < TTL_CACHE_EIXOS_MS) return cacheEixos.eixos;
+  const eixos = await eixoRepository.listarTodos();
+  cacheEixos = { carregadoEm: Date.now(), eixos };
+  return eixos;
+}
+
 export const authService = {
   async autenticar(email: string, senha: string): Promise<{ sessao: SessaoUsuario; token: string }> {
+    const chave = email.trim().toLowerCase();
+    if (falhasDeLogin.bloqueado(chave)) {
+      throw new HttpError(429, "Muitas tentativas de entrada. Aguarde alguns minutos e tente de novo.");
+    }
     const usuario = await usuarioRepository.buscarPorEmail(email);
-    if (!usuario || !verificarSenha(senha, usuario.senhaHash)) {
+    if (!verificarSenha(senha, usuario?.senhaHash ?? HASH_FALSO) || !usuario) {
+      falhasDeLogin.registrar(chave);
       throw new HttpError(401, "Credenciais inválidas");
     }
+    falhasDeLogin.limpar(chave);
     const token = await sessaoRepository.criar({ usuarioId: usuario.id, expiraEm: new Date(Date.now() + DURACAO_SESSAO_MS) });
     const eixos = await eixoRepository.listarTodos();
     const sessao = montarSessao(usuario, eixos);
@@ -127,7 +163,7 @@ export const authService = {
     if (!usuarioId) return null;
     const usuario = await usuarioRepository.buscarPorId(usuarioId);
     if (!usuario) return null;
-    const eixos = await eixoRepository.listarTodos();
+    const eixos = await eixosParaConcessoes();
     const sessao = montarSessao(usuario, eixos);
     authenticatedSessionSchema.parse(sessao);
     return sessao;
@@ -140,6 +176,10 @@ export const authService = {
    * existe de fato.
    */
   async solicitarRedefinicaoSenha(email: string): Promise<void> {
+    const chave = email.trim().toLowerCase();
+    // Acima do limite, ignora em silêncio: a resposta continua igual (204).
+    if (pedidosDeRedefinicao.bloqueado(chave)) return;
+    pedidosDeRedefinicao.registrar(chave);
     const usuario = await usuarioRepository.buscarPorEmail(email);
     if (!usuario) return;
     const token = await redefinicaoSenhaRepository.criar({ usuarioId: usuario.id, expiraEm: new Date(Date.now() + DURACAO_REDEFINICAO_SENHA_MS) });
@@ -148,7 +188,7 @@ export const authService = {
       .enviar({
         to: usuario.email,
         subject: "Redefinição de senha — SUMI",
-        html: `<p>Olá, ${usuario.nome}.</p><p>Recebemos um pedido para redefinir a senha da sua conta no SUMI. Clique no link abaixo para criar uma nova senha — ele expira em 1 hora.</p><p><a href="${link}">${link}</a></p><p>Se você não pediu essa redefinição, pode ignorar este e-mail.</p>`,
+        html: `<p>Olá, ${escaparHtml(usuario.nome)}.</p><p>Recebemos um pedido para redefinir a senha da sua conta no SUMI. Clique no link abaixo para criar uma nova senha — ele expira em 1 hora.</p><p><a href="${link}">${link}</a></p><p>Se você não pediu essa redefinição, pode ignorar este e-mail.</p>`,
         text: `Redefinição de senha do SUMI.\n\nAcesse para criar uma nova senha (expira em 1 hora): ${link}\n\nSe você não pediu essa redefinição, ignore este e-mail.`,
       })
       .catch((err) => logger.error({ err, usuarioId: usuario.id }, "Falha ao enviar e-mail de redefinição de senha"));
@@ -159,6 +199,8 @@ export const authService = {
     if (!resultado) throw new HttpError(400, "Link de redefinição inválido ou expirado — solicite um novo.");
     await usuarioRepository.atualizar(resultado.usuarioId, { senhaHash: gerarHashSenha(novaSenha) });
     await redefinicaoSenhaRepository.marcarUsado(token);
+    // Quem redefine por e-mail pode ter perdido a senha para outra pessoa: derruba as sessões abertas.
+    await sessaoRepository.removerPorUsuario(resultado.usuarioId);
   },
 
   /**
@@ -166,11 +208,19 @@ export const authService = {
    * Pedido da ata sobre os níveis de acesso: sem isto, só o administrador
    * (tela de Usuários) ou o link por e-mail trocavam a senha.
    */
-  async alterarSenha(usuarioId: string, senhaAtual: string, novaSenha: string): Promise<void> {
+  async alterarSenha(usuarioId: string, senhaAtual: string, novaSenha: string, tokenAtual: string | null = null): Promise<void> {
     const usuario = await usuarioRepository.buscarPorId(usuarioId);
     if (!usuario) throw new HttpError(401, "Sessão expirada — entre de novo.");
-    if (!verificarSenha(senhaAtual, usuario.senhaHash)) throw new HttpError(400, "A senha atual não confere.");
+    const chave = `alterar:${usuarioId}`;
+    if (falhasDeLogin.bloqueado(chave)) throw new HttpError(429, "Muitas tentativas. Aguarde alguns minutos e tente de novo.");
+    if (!verificarSenha(senhaAtual, usuario.senhaHash)) {
+      falhasDeLogin.registrar(chave);
+      throw new HttpError(400, "A senha atual não confere.");
+    }
+    falhasDeLogin.limpar(chave);
     await usuarioRepository.atualizar(usuario.id, { senhaHash: gerarHashSenha(novaSenha) });
+    // Mantém só a sessão de quem trocou; as demais (outros dispositivos) caem.
+    await sessaoRepository.removerPorUsuario(usuario.id, tokenAtual);
   },
 
   /** Usado pelo seed e por uma futura administração de usuários. */

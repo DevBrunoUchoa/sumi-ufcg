@@ -61,7 +61,7 @@ authRouter.post("/api/v1/auth/alterar-senha", async (req, res, next) => {
     const usuarioId = req.sumiSession.authenticated ? req.sumiSession.user?.id : undefined;
     if (!usuarioId) throw new HttpError(401, "Entre no SUMI para trocar a senha.");
     const input = parseOrLancar(alterarSenhaSchema, req.body);
-    await authService.alterarSenha(usuarioId, input.senhaAtual, input.novaSenha);
+    await authService.alterarSenha(usuarioId, input.senhaAtual, input.novaSenha, lerCookie(req, NOME_COOKIE_SESSAO));
     res.status(204).send();
   } catch (err) {
     next(err);

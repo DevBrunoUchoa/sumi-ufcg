@@ -2,7 +2,8 @@ import { Router, type Request } from "express";
 import { HttpError } from "../../lib/http-error.js";
 import { gerarHashSenha } from "../../lib/password.js";
 import { pode } from "./auth.can.js";
-import { eixoRepository, usuarioRepository } from "./auth.repository.js";
+import { invalidarCacheDeEixos } from "./auth.service.js";
+import { eixoRepository, sessaoRepository, usuarioRepository } from "./auth.repository.js";
 import type { Usuario } from "./auth.types.js";
 import { atualizarUsuarioSchema, criarUsuarioSchema, parseOrLancar } from "./usuarios-admin.schema.js";
 
@@ -68,6 +69,8 @@ usuariosAdminRouter.patch("/api/v1/admin/usuarios/:id", async (req, res, next) =
       senhaHash: input.senha ? gerarHashSenha(input.senha) : undefined,
     });
     if (!usuario) throw new HttpError(404, "Usuário não encontrado");
+    // Senha trocada pelo administrador: as sessões abertas dessa pessoa deixam de valer.
+    if (input.senha) await sessaoRepository.removerPorUsuario(usuario.id);
     res.json(semSenha(usuario));
   } catch (err) {
     next(err);
@@ -81,6 +84,7 @@ usuariosAdminRouter.delete("/api/v1/admin/usuarios/:id", async (req, res, next) 
       throw new HttpError(409, "Você não pode remover a própria conta");
     }
     await eixoRepository.removerReferenciasDoUsuario(req.params.id);
+    invalidarCacheDeEixos();
     await usuarioRepository.remover(req.params.id);
     res.status(204).send();
   } catch (err) {

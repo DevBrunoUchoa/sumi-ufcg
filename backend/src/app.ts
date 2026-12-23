@@ -5,6 +5,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
+import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error-handler.js";
 import { healthRouter } from "./routes/health.route.js";
@@ -69,11 +70,18 @@ export function createApp() {
       },
     }),
   );
-  app.use(cors({ origin: true, credentials: true }));
+  // CORS: sem CORS_ORIGINS reflete a origem (comportamento anterior; em produção
+  // o frontend é servido pelo próprio backend, então não há chamada cross-origin).
+  // Com CORS_ORIGINS (lista separada por vírgula) só essas origens passam.
+  const origensPermitidas = env.CORS_ORIGINS?.split(",").map((origem) => origem.trim()).filter(Boolean);
+  app.use(cors({ origin: origensPermitidas?.length ? origensPermitidas : true, credentials: true }));
   // O PUT do workspace envia todos os planos de uma vez (sem persistência
   // incremental por item) — o padrão de 100kb do express.json() já é
-  // insuficiente com poucos planos preenchidos.
-  app.use(express.json({ limit: "20mb" }));
+  // insuficiente com poucos planos preenchidos. O limite alto vale só para
+  // essa rota; as demais (inclusive as públicas, como login) ficam em 1mb,
+  // para ninguém sem sessão fazer o servidor processar corpos de 20mb.
+  app.use("/api/v1/planning/workspace", express.json({ limit: "20mb" }));
+  app.use(express.json({ limit: "1mb" }));
   app.use(pinoHttp({ logger }));
 
   app.use(healthRouter);

@@ -10,7 +10,10 @@ const envSchema = z.object({
   // URL pública do frontend — usada para montar links em e-mails (ex.:
   // redefinição de senha). Tem um padrão razoável porque e-mail é opcional
   // (ver SMTP_HOST abaixo): sem SMTP configurado, nada é enviado de fato.
-  FRONTEND_URL: z.string().url().default("https://sumi-ufcg.netlify.app"),
+  FRONTEND_URL: z.string().url().default("https://sumi.ufcg.edu.br"),
+  // Origens permitidas por CORS, separadas por vírgula. Vazio = qualquer origem
+  // (comportamento anterior). Defina se o frontend ficar em outro domínio.
+  CORS_ORIGINS: z.string().optional(),
   // Envio de e-mail (redefinição de senha, notificações) — opcional. Sem
   // SMTP_HOST, o mailer só registra no log em vez de enviar (ver
   // lib/mailer.ts) — a aplicação funciona normalmente sem provedor de

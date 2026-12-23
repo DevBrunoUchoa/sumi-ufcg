@@ -23,7 +23,6 @@
     "date-fns": "^4.4.0",
     "iconify-icon": "^3.0.3",
     "react": "^19.2.8",
-    "react-color": "^2.19.3",
     "react-dom": "^19.2.8"
   },
   "devDependencies": {

@@ -120,6 +120,14 @@ export const sessaoRepository = {
     const { error } = await supabase.from("sumi_sessao").delete().eq("token", token);
     tratarErro(error, "Falha ao encerrar sessão");
   },
+
+  /** Encerra as sessões de um usuário (troca de senha); `manterToken` preserva a sessão atual. */
+  async removerPorUsuario(usuarioId: string, manterToken?: string | null): Promise<void> {
+    let consulta = supabase.from("sumi_sessao").delete().eq("usuario_id", usuarioId);
+    if (manterToken) consulta = consulta.neq("token", manterToken);
+    const { error } = await consulta;
+    tratarErro(error, "Falha ao encerrar sessões do usuário");
+  },
 };
 
 export const redefinicaoSenhaRepository = {

@@ -4,3 +4,11 @@ packages:
 
 allowBuilds:
   esbuild@0.25.12 || 0.28.2: true
+
+# Correções de segurança em dependências transitivas (auditoria de dez/2026).
+# Remover quando as dependências diretas (express, exceljs, supabase-js)
+# passarem a trazer essas versões por conta própria.
+overrides:
+  body-parser: ">=2.4.0 <3"
+  qs: ">=6.16.1 <7"
+  unzipper: ">=0.12.5 <0.13"

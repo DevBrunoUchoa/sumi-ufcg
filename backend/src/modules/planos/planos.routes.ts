@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import { pode } from "../auth/auth.can.js";
 import { HttpError } from "../../middlewares/error-handler.js";
 import { planosService } from "./planos.service.js";
 import {
@@ -11,6 +12,21 @@ import {
 } from "./planos.schema.js";
 
 export const planosRouter = Router();
+
+/**
+ * Estas rotas (CRUD cru de tipos e nós de plano) não são usadas pelo frontend
+ * — ele fala só com /api/v1/planning, que aplica as permissões por eixo. Até
+ * aqui estavam abertas: qualquer pessoa, sem login, lia rascunhos e criava,
+ * movia ou apagava nós (a remoção de um plano cascateia tudo abaixo). Agora
+ * exigem o Administrador Estratégico (model.manage).
+ */
+export function exigirAdministradorEstrategico(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.sumiSession?.authenticated) return next(new HttpError(401, "Autenticação necessária"));
+  if (!pode(req.sumiSession, "model.manage")) return next(new HttpError(403, "Sem permissão para esta operação"));
+  next();
+}
+const ROTAS_PROTEGIDAS = ["/tipos-plano", "/nos-plano"];
+planosRouter.use(ROTAS_PROTEGIDAS, exigirAdministradorEstrategico);
 
 function assertUuid(valor: string, campo: string): void {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

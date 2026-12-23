@@ -1,5 +1,9 @@
 # Migrations
 
+> Ordem e momento: aplique as migrations novas **antes** de publicar a versão do
+> backend que as usa. A trava de eixos (período de adequação) não tem migration:
+> o estado fica no JSON `dados` de cada eixo.
+
 SQL puro (sem ORM), aplicado diretamente no Postgres do Supabase — decisão
 registrada em [`docs/adr/0003-stack-backend.md`](../docs/adr/0003-stack-backend.md).
 
@@ -14,6 +18,9 @@ migrations/
   20261027120000_prefixo_sumi.sql              # converte bancos antigos para o prefixo sumi_
   20261028120000_rls_sumi.sql                  # RLS sem policies: a API pública não acessa nada
   20261028130000_storage_sumi.sql              # buckets sumi- fechados para anon e authenticated
+  20261209120000_etapa_percentual_observacoes.sql # percentual (0-100) e observações da etapa
+  20261209130000_historico_por_acao.sql        # acao_id opcional no histórico (histórico por ação)
+  20261209140000_notificacoes.sql              # sumi_notificacao + sumi_notificacao_lida (avisos da SEPLAN)
 ```
 
 ## RLS

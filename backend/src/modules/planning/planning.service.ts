@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { HttpError } from "../../lib/http-error.js";
 import { logger } from "../../lib/logger.js";
+import { escaparHtml } from "../../lib/html.js";
+import { invalidarCacheDeEixos } from "../auth/auth.service.js";
 import { env } from "../../config/env.js";
 import { mailer } from "../../lib/mailer.js";
 import { prepareRiskWrite } from "./risk-write-policy.js";
@@ -395,8 +397,13 @@ export async function salvarWorkspace(sessao: SessaoUsuario, workspace: Workspac
     historicoPorItem: agruparPorChave(historicoRows, (row) => row.no_plano_id as string),
   };
 
-  for (const plano of workspace.plans) {
-    await salvarPlano(sessao, plano, noPorId, estadoAntigo);
+  try {
+    for (const plano of workspace.plans) {
+      await salvarPlano(sessao, plano, noPorId, estadoAntigo);
+    }
+  } finally {
+    // Eixos (e quem gerencia cada um) podem ter mudado: as próximas requisições recalculam as concessões.
+    invalidarCacheDeEixos();
   }
 }
 
@@ -614,7 +621,7 @@ async function notificarResponsaveisDeSubmissao(plano: Plan, itens: Item[]): Pro
 
       const link = `${env.FRONTEND_URL}/#/validacoes`;
       const plural = itensDoEixo.length > 1;
-      const listaHtml = itensDoEixo.map((item) => `<li>${item.code} — ${item.title}</li>`).join("");
+      const listaHtml = itensDoEixo.map((item) => `<li>${escaparHtml(item.code)} — ${escaparHtml(item.title)}</li>`).join("");
       const listaTexto = itensDoEixo.map((item) => `- ${item.code} — ${item.title}`).join("\n");
       const assunto = `SUMI — ${itensDoEixo.length} iniciativa${plural ? "s" : ""} aguardando validação no eixo ${eixo.code}`;
 
@@ -624,7 +631,7 @@ async function notificarResponsaveisDeSubmissao(plano: Plan, itens: Item[]): Pro
             .enviar({
               to: responsavel.email,
               subject: assunto,
-              html: `<p>Olá, ${responsavel.nome}.</p><p>${plural ? `${itensDoEixo.length} iniciativas foram enviadas` : "Uma iniciativa foi enviada"} para validação no eixo ${eixo.code} · ${eixo.name}:</p><ul>${listaHtml}</ul><p><a href="${link}">Ver validações pendentes</a></p>`,
+              html: `<p>Olá, ${escaparHtml(responsavel.nome)}.</p><p>${plural ? `${itensDoEixo.length} iniciativas foram enviadas` : "Uma iniciativa foi enviada"} para validação no eixo ${escaparHtml(eixo.code)} · ${escaparHtml(eixo.name)}:</p><ul>${listaHtml}</ul><p><a href="${link}">Ver validações pendentes</a></p>`,
               text: `${plural ? `${itensDoEixo.length} iniciativas foram enviadas` : "Uma iniciativa foi enviada"} para validação no eixo ${eixo.code} · ${eixo.name}:\n${listaTexto}\n\nVer validações pendentes: ${link}`,
             })
             .catch((err) => logger.error({ err, usuarioId: responsavel.id }, "Falha ao enviar e-mail de notificação de submissão")),

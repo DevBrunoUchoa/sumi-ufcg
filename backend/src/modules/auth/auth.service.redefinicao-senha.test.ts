@@ -8,11 +8,12 @@ const mocks = vi.hoisted(() => ({
   buscarValido: vi.fn(),
   marcarUsado: vi.fn(),
   enviar: vi.fn(),
+  removerSessoes: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("./auth.repository.js", () => ({
   usuarioRepository: { buscarPorEmail: mocks.buscarPorEmail, buscarPorId: mocks.buscarPorId, atualizar: mocks.atualizar },
-  sessaoRepository: {},
+  sessaoRepository: { removerPorUsuario: mocks.removerSessoes },
   eixoRepository: {},
   redefinicaoSenhaRepository: { criar: mocks.criarToken, buscarValido: mocks.buscarValido, marcarUsado: mocks.marcarUsado },
 }));
@@ -40,6 +41,18 @@ describe("alterarSenha (o próprio usuário, logado)", () => {
     const [id, dados] = mocks.atualizar.mock.calls[0]!;
     expect(id).toBe("u1");
     expect(verificarSenha("senha-nova-123", dados.senhaHash)).toBe(true);
+  });
+
+  it("encerra as outras sessões, mantendo a atual", async () => {
+    mocks.buscarPorId.mockResolvedValue(usuario());
+    await authService.alterarSenha("u1", "senha-antiga", "senha-nova-123", "token-atual");
+    expect(mocks.removerSessoes).toHaveBeenCalledWith("u1", "token-atual");
+  });
+
+  it("bloqueia depois de muitas senhas atuais erradas (429)", async () => {
+    mocks.buscarPorId.mockResolvedValue(usuario());
+    for (let i = 0; i < 10; i++) await expect(authService.alterarSenha("u-forca-bruta", "errada", "senha-nova-123")).rejects.toMatchObject({ status: 400 });
+    await expect(authService.alterarSenha("u-forca-bruta", "senha-antiga", "senha-nova-123")).rejects.toMatchObject({ status: 429 });
   });
 });
 
@@ -95,5 +108,30 @@ describe("redefinirSenha", () => {
 
     expect(mocks.atualizar).toHaveBeenCalledWith("u1", expect.objectContaining({ senhaHash: expect.any(String) }));
     expect(mocks.marcarUsado).toHaveBeenCalledWith("token-valido");
+    expect(mocks.removerSessoes).toHaveBeenCalledWith("u1");
+  });
+});
+
+describe("autenticar — freio de força bruta", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("responde 429 após 10 falhas para o mesmo e-mail, sem consultar o banco de novo", async () => {
+    mocks.buscarPorEmail.mockResolvedValue(undefined);
+    for (let i = 0; i < 10; i++) await expect(authService.autenticar("alvo@ufcg.edu.br", "errada")).rejects.toMatchObject({ status: 401 });
+    mocks.buscarPorEmail.mockClear();
+    await expect(authService.autenticar("ALVO@ufcg.edu.br", "errada")).rejects.toMatchObject({ status: 429 });
+    expect(mocks.buscarPorEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("solicitarRedefinicaoSenha — limite por e-mail", () => {
+  it("depois de 5 pedidos na hora, ignora em silêncio (sem criar token nem enviar)", async () => {
+    mocks.buscarPorEmail.mockResolvedValue({ id: "u9", nome: "Maria <b>", email: "m@ufcg.edu.br" });
+    mocks.criarToken.mockResolvedValue("tok");
+    mocks.enviar.mockResolvedValue(undefined);
+    for (let i = 0; i < 7; i++) await authService.solicitarRedefinicaoSenha("m@ufcg.edu.br");
+    expect(mocks.criarToken).toHaveBeenCalledTimes(5);
+    // O nome vai escapado no HTML do e-mail.
+    expect(mocks.enviar.mock.calls[0]![0].html).toContain("Maria &lt;b&gt;");
   });
 });

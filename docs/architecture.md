@@ -22,6 +22,18 @@ O acesso administrativo ao Supabase permanece no servidor. A chave de serviço n
 
 A sessão é um cookie httpOnly opaco (não JWT), validado a cada requisição contra a tabela `sumi_sessao`. Não existe papel global de "Gestor do Eixo" ou "Responsável pelo Eixo" no banco — essas concessões são derivadas da presença do usuário em `managerIds`/`reviewerIds` de cada eixo do plano. Ver `backend/src/modules/auth` e `docs/adr/0005-integracao-workspace-real.md`.
 
+### Proteções da autenticação
+
+- Senhas com `scrypt` (sal por senha). O login e a troca de senha têm freio de força bruta em memória por e-mail (`backend/src/lib/rate-limit.ts`); o estado é por processo.
+- Trocar a senha (própria, por e-mail ou pelo administrador) encerra as sessões antigas.
+- A lista de eixos usada para calcular as concessões de cada requisição fica em cache por 5 s e é invalidada ao salvar o workspace.
+- Textos de usuário colocados em e-mails HTML passam por `escaparHtml`.
+- O limite de corpo JSON é 1 MB; só `PUT /api/v1/planning/workspace` aceita 20 MB.
+
+## Trava de eixos (período de adequação)
+
+Cada eixo tem `locked` no JSON `dados` (sem coluna própria). Só quem tem `model.manage` (Administrador Estratégico) muda a trava. Em eixo travado, `salvarPlano` roda os itens com uma sessão sem permissões de escrita, barra objetivos, remoções e anexos, e traduz o 403 na mensagem da trava; salvar sem alterar nada continua passando. No frontend, `canWithAxisLock` (`frontend/src/planning/axis-lock.js`) esconde os botões de escrita; o servidor é quem garante.
+
 ## Workspace do frontend
 
 O frontend aprovado consome um único endpoint agregado (`GET/PUT /api/v1/planning/workspace`, módulo `backend/src/modules/planning`), que monta a árvore plano → eixo → objetivo → item a partir do motor genérico de `sumi_tipo_plano`/`sumi_no_plano` (módulo `planos`) somada a indicador, resultados, ações, etapas, riscos e histórico de cada item, guardados em tabelas próprias. A autorização de cada gravação é feita por item, comparando o estado antigo e o novo e exigindo a permissão correspondente à mudança (ver a ADR 0005 para os detalhes e as simplificações conhecidas).

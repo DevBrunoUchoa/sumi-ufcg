@@ -49,11 +49,33 @@ Sobe `frontend` e `backend` em paralelo. Para rodar só um dos dois:
 ## Verificações
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
+pnpm lint       # ESLint do frontend
+pnpm typecheck  # tsc do backend
+pnpm test       # backend (vitest) + frontend (node:test)
 pnpm build
 ```
+
+O workflow `.github/workflows/repository.yml` roda esses quatro comandos em todo
+pull request. `pnpm audit --prod` lista as vulnerabilidades de dependências.
+
+## Variáveis de ambiente (backend)
+
+Veja `backend/.env.example`. As obrigatórias são `SUPABASE_URL` e
+`SUPABASE_SERVICE_ROLE_KEY`. Opcionais: `FRONTEND_URL` (links de e-mail; padrão
+`https://sumi.ufcg.edu.br`), `CORS_ORIGINS`, `SMTP_*`/`MAIL_FROM` (sem `SMTP_HOST`
+o e-mail só vai para o log) e `SESSION_COOKIE_SECURE`.
+
+## Banco de dados
+
+As migrations ficam em `supabase/migrations` e são aplicadas manualmente, em
+ordem, **antes** de publicar o backend que as usa (ver `supabase/README.md`).
+
+## Hospedagem
+
+Produção: `https://sumi.ufcg.edu.br`, na infraestrutura da UFCG, a partir do
+repositório institucional no GitLab (`main` protegida; mudanças entram por
+Merge Request). Este repositório no GitHub é o espelho de desenvolvimento.
+O `netlify.toml` é herança da hospedagem anterior e não é usado em produção.
 
 ## Docker
 
@@ -81,4 +103,5 @@ O Docker Desktop desta máquina guarda os discos WSL em `E:\Docker\wsl`.
 ## Documentação
 
 - [Arquitetura do sistema](docs/architecture.md)
+- [API](docs/api.md)
 - [Decisões arquiteturais](docs/adr)
